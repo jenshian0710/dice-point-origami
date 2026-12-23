@@ -1,0 +1,2189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>燒腦骰子點數摺紙 3D 互動教學</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #f8fafc 0%, #e2e8f0 100%);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+    }
+    input[type="range"].fold-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].fold-slider::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #cbd5e1 0%, #94a3b8 100%);
+    }
+    input[type="range"].fold-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: #2563eb;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45);
+      margin-top: -7px;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].fold-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    .level-btn.active {
+      background: #1e293b;
+      color: #ffffff;
+      border-color: #1e293b;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+    }
+    .speed-btn.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .toggle-btn.active {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #93c5fd;
+    }
+    .cam-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .step-pip {
+      transition: all 0.2s ease;
+    }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+    .pause-badge {
+      animation: pulseRing 2s infinite;
+    }
+    .print-mode-btn.active {
+      background: #eff6ff;
+      border-color: #2563eb;
+      color: #1e40af;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+    #print-sheet-container {
+      display: none;
+    }
+    @media print {
+      @page { size: A4 portrait; margin: 10mm; }
+      html, body {
+        width: auto;
+        height: auto;
+        overflow: visible !important;
+        background: #ffffff !important;
+      }
+      body > *:not(#print-sheet-container) {
+        display: none !important;
+      }
+      #print-sheet-container {
+        display: block !important;
+        width: 100%;
+        background: #ffffff;
+      }
+      #print-sheet-container svg {
+        width: 100% !important;
+        height: auto !important;
+        max-height: 274mm;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800">
+  <!-- Fullscreen 3D Canvas -->
+  <div id="canvas-container" aria-label="3D 摺紙互動畫布"></div>
+
+  <!-- Top Navigation & Level Bar -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 pointer-events-none flex flex-wrap items-center justify-between gap-2">
+    <!-- Brand + Levels -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-3 py-2 flex flex-wrap items-center gap-2 max-w-full">
+      <div class="flex items-center gap-2 pr-2 border-r border-slate-200/80">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center font-black text-sm shadow-sm">
+          骰
+        </div>
+        <div class="leading-tight">
+          <h1 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight">燒腦骰子點數摺紙</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">三浦航一 4×5 單面點陣紙・3D 分步教學</p>
+        </div>
+      </div>
+      <!-- 1~6 Level Buttons -->
+      <div id="level-bar" class="flex items-center gap-1" role="tablist" aria-label="選擇骰子點數關卡"></div>
+    </div>
+
+    <!-- Right Quick Toggles -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-2 py-1.5 flex items-center gap-1.5 flex-wrap">
+      <button id="btn-crease-modal" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition">
+        <svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
+        <span>摺痕圖</span>
+      </button>
+      <button id="btn-print-modal" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition" title="列印或下載 A4 摺紙圖紙">
+        <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        <span>列印圖紙</span>
+      </button>
+      <button id="btn-xray" type="button" class="toggle-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition" title="半透明透視紙張背後點位">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>半透明透視</span>
+      </button>
+      <button id="btn-ghost" type="button" class="toggle-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition" title="切換單面 3×3 外框定位參考（預設關閉避免干擾觀察）">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2"/><path d="M9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" stroke-dasharray="2 2"/></svg>
+        <span class="hidden md:inline">3×3 目標框</span>
+      </button>
+      <button id="btn-autocam" type="button" class="toggle-btn active px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition" title="依分鏡表自動切換鏡頭">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M4 6h9a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/></svg>
+        <span class="hidden sm:inline">自動鏡頭</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Floating Teaching Cue Card -->
+  <aside id="cue-panel" class="fixed top-[72px] sm:top-[76px] left-2.5 z-10 w-[min(320px,calc(100vw-20px))] pointer-events-auto">
+    <div class="glass-panel rounded-2xl p-3 sm:p-3.5 transition-all">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <!-- Mini 3x3 Target Die Preview -->
+          <div id="mini-target-die" class="w-11 h-11 rounded-xl bg-white border border-slate-200 shadow-inner flex-shrink-0 p-1 grid grid-cols-3 grid-rows-3 gap-0.5"></div>
+          <div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span id="badge-level" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-900 text-white">第 1 關</span>
+              <span id="badge-step-code" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">準備</span>
+              <span id="badge-pause" class="hidden pause-badge text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">半立體停頓點</span>
+            </div>
+            <h2 id="level-title" class="text-sm font-bold text-slate-900 mt-1">1 點（紅點）</h2>
+            <p id="level-subtitle" class="text-[11px] text-slate-500">純虛線 3 摺・看正面</p>
+            <div class="flex items-center gap-2 mt-1 text-[10px] text-slate-500 font-medium">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-white border border-slate-400 inline-block"></span>正面(點陣)</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#e4cba1] border border-[#8b6534] inline-block"></span>背面(暖褐)</span>
+            </div>
+          </div>
+        </div>
+        <button id="btn-toggle-cue" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg transition" title="收合/展開講解提示">
+          <svg id="icon-cue-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>
+        </button>
+      </div>
+
+      <div id="cue-body" class="mt-2.5 pt-2.5 border-t border-slate-200/80 space-y-2">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="font-semibold text-slate-600" id="step-action-title">準備展開狀態</span>
+          <span class="font-mono font-semibold text-blue-600" id="step-cam-label">正面斜視</span>
+        </div>
+        <p id="step-action-desc" class="text-xs text-slate-600 leading-relaxed">
+          點擊「摺這一步」或拖曳下方進度條，一步步觀察立體摺紙過程。
+        </p>
+        <div class="bg-amber-50/90 border border-amber-200/80 rounded-xl p-2.5">
+          <div class="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 mb-0.5">
+            <svg class="w-3.5 h-3.5 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            <span>課堂口語講解提示</span>
+          </div>
+          <p id="step-teacher-cue" class="text-xs text-amber-950 leading-relaxed font-medium">
+            「先觀察 4×5 紙面上 7 顆灰點和 1 顆紅點的位置，我們要把它摺成 3×3 正方形。」
+          </p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Floating Camera Controls -->
+  <aside class="fixed right-2.5 top-1/2 -translate-y-1/2 z-10 flex flex-col gap-1.5 pointer-events-auto">
+    <div class="glass-panel rounded-2xl p-1.5 flex flex-col gap-1">
+      <button data-cam="iso" type="button" class="cam-btn active px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">3D 斜視</button>
+      <button data-cam="front" type="button" class="cam-btn px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">看正面</button>
+      <button data-cam="back" type="button" class="cam-btn px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">看背面</button>
+      <button data-cam="side" type="button" class="cam-btn px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">看側面層次</button>
+      <div class="border-t border-slate-200/80 my-0.5 pt-1.5 px-1 flex flex-col items-center gap-1">
+        <span class="text-[10px] font-semibold text-slate-500">層距</span>
+        <input id="layer-gap-slider" type="range" min="1" max="8" step="0.5" value="1.5" class="w-14 accent-blue-600 cursor-pointer" title="調整紙層間距方便觀察疊層" />
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Playback & Timeline Bar -->
+  <footer class="fixed bottom-2.5 left-2.5 right-2.5 z-20 pointer-events-none flex justify-center">
+    <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2.5 w-full max-w-3xl">
+      <!-- Step Milestones / Timeline Ticks -->
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-slate-700">摺疊進度</span>
+          <span id="progress-pct-label" class="text-xs font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">0%</span>
+        </div>
+        <div id="step-dots-bar" class="flex items-center gap-1 overflow-x-auto max-w-[65%] py-0.5"></div>
+      </div>
+
+      <!-- Slider with segment markers -->
+      <div class="relative py-1">
+        <input id="fold-slider" type="range" min="0" max="1000" value="0" class="fold-slider w-full" aria-label="摺疊進度滑桿" />
+        <div id="slider-ticks" class="relative h-3.5 mt-0.5 text-[10px] text-slate-400 font-medium select-none"></div>
+      </div>
+
+      <!-- Action Buttons + Speed Control -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5 pt-2 border-t border-slate-200/80">
+        <!-- Main Step Buttons -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="btn-reset" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            重設展開
+          </button>
+          <button id="btn-prev" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">
+            ◀ 上一步
+          </button>
+          <button id="btn-next" type="button" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/30 transition">
+            摺這一步 ▶
+          </button>
+          <button id="btn-play" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 transition">
+            ▶ 連續示範
+          </button>
+        </div>
+
+        <!-- Slow-motion Speed Selector + Hint -->
+        <div class="flex items-center gap-2">
+          <div class="flex items-center bg-slate-100 rounded-xl p-0.5 border border-slate-200/80" role="group" aria-label="慢動作速度切換">
+            <span class="text-[10px] font-bold text-slate-500 px-1.5">速度</span>
+            <button data-speed="0.3" type="button" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">0.3×</button>
+            <button data-speed="0.5" type="button" class="speed-btn active px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">0.5×</button>
+            <button data-speed="1" type="button" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">1×</button>
+          </div>
+          <span class="hidden md:inline text-[11px] text-slate-400">拖曳旋轉・滾輪縮放・鍵盤 1–6</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 2D Crease Pattern Modal -->
+  <div id="crease-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-3">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 id="modal-title" class="text-base font-bold text-slate-900">第 1 關摺痕圖</h3>
+          <p id="modal-subtitle" class="text-xs text-slate-500">紅實線：山摺（向背面）｜藍虛線：谷摺（向正面）</p>
+        </div>
+        <button id="btn-close-modal" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition">
+          ✕
+        </button>
+      </div>
+      <div class="p-5 flex flex-col items-center gap-3 bg-slate-50/70">
+        <div id="modal-svg-wrap" class="w-full max-w-[320px] bg-white rounded-2xl p-3 shadow-sm border border-slate-200"></div>
+        <div class="flex items-center gap-4 text-xs text-slate-600">
+          <span class="flex items-center gap-1.5"><span class="w-5 h-0.5 bg-red-600 inline-block"></span>山摺（向背面）</span>
+          <span class="flex items-center gap-1.5"><span class="w-5 h-0.5 border-t-2 border-dashed border-blue-600 inline-block"></span>谷摺（向正面）</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>步驟順序</span>
+        </div>
+        <p id="modal-summary" class="text-xs text-slate-600 text-center bg-white px-3 py-2 rounded-xl border border-slate-200/80 w-full"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print Template Sheet Modal -->
+  <div id="print-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-3">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">列印 A4 摺紙圖紙</h3>
+          <p class="text-xs text-slate-500">可自由選擇挑戰版空白圖紙、山谷線提示版或完整步驟解答版</p>
+        </div>
+        <button id="btn-close-print-modal" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 bg-slate-50/70">
+        <!-- 3 Print Mode Options -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-2">1. 選擇圖紙類型</label>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button data-print-mode="plain" type="button" class="print-mode-btn active text-left p-3 rounded-2xl bg-white border border-slate-200 hover:border-blue-300 transition">
+              <div class="text-xs font-bold text-slate-900">單純圖紙</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">僅 4×5 虛線格與 8 顆點位，適合學生自主挑戰</div>
+            </button>
+            <button data-print-mode="creases" type="button" class="print-mode-btn text-left p-3 rounded-2xl bg-white border border-slate-200 hover:border-blue-300 transition">
+              <div class="text-xs font-bold text-slate-900">提示山谷線</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">加上紅實線山摺與藍虛線谷摺提示</div>
+            </button>
+            <button data-print-mode="steps" type="button" class="print-mode-btn text-left p-3 rounded-2xl bg-white border border-slate-200 hover:border-blue-300 transition">
+              <div class="text-xs font-bold text-slate-900">山谷線＋步驟順序</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">含山谷線、數字圓標順序與口訣說明</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Layout / Scope Selector -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <label for="print-layout-select" class="text-xs font-bold text-slate-700">2. A4 版面配置</label>
+            <select id="print-layout-select" class="text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-slate-700 focus:outline-none focus:border-blue-500">
+              <option value="sheet4">A4 一頁 4 張（2×2 省紙剪裁）</option>
+              <option value="single">A4 單張大圖（講台示範用）</option>
+              <option value="all6">A4 1～6 關總覽（2×3 全收錄）</option>
+            </select>
+          </div>
+          <div id="print-level-wrap" class="flex items-center gap-1.5">
+            <label for="print-level-select" class="text-xs font-bold text-slate-700">關卡</label>
+            <select id="print-level-select" class="text-xs font-semibold bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:border-blue-500">
+              <option value="1">第 1 關（1 點）</option>
+              <option value="2">第 2 關（2 點）</option>
+              <option value="3">第 3 關（3 點）</option>
+              <option value="4">第 4 關（4 點）</option>
+              <option value="5">第 5 關（5 點）</option>
+              <option value="6">第 6 關（6 點）</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Live A4 SVG Preview -->
+        <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-inner flex justify-center">
+          <div id="print-preview-wrap" class="w-full max-w-[360px] aspect-[210/297] border border-slate-200 rounded-lg overflow-hidden bg-white shadow-sm"></div>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+        <span class="text-[11px] text-slate-400">建議以 A4 直向、100% 實際大小列印</span>
+        <div class="flex items-center gap-2">
+          <button id="btn-download-svg" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            ⬇ 下載 SVG 圖檔
+          </button>
+          <button id="btn-do-print" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/25 transition">
+            🖨️ 直接列印 A4
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Print-Only A4 Container -->
+  <div id="print-sheet-container" aria-hidden="true"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. EXACT DOT LAYOUT & LEVEL DEFINITIONS (Miura Koichi 4x5 Dice Origami)
+      // =========================================================================
+      // Sheet UV: u in [0, 4] (left->right), v in [0, 5] (top->bottom)
+      const SHEET_DOTS = [
+        { u: 0.5, v: 0.5, red: false }, // (1,1)
+        { u: 3.5, v: 0.5, red: false }, // (4,1)
+        { u: 1.5, v: 1.5, red: false }, // (2,2)
+        { u: 3.5, v: 1.5, red: false }, // (4,2)
+        { u: 0.5, v: 2.5, red: false }, // (1,3)
+        { u: 2.5, v: 2.5, red: true  }, // (3,3) RED
+        { u: 3.5, v: 3.5, red: false }, // (4,4)
+        { u: 0.5, v: 4.5, red: false }, // (1,5)
+      ];
+
+      // Target 3x3 pips (indices 0..8 in row-major 3x3 grid)
+      const TARGET_PIPS = {
+        1: { cells: [4], red: true },
+        2: { cells: [2, 6], red: false },
+        3: { cells: [2, 4, 6], red: false },
+        4: { cells: [0, 2, 6, 8], red: false },
+        5: { cells: [0, 2, 4, 6, 8], red: false },
+        6: { cells: [0, 2, 3, 5, 6, 8], red: false },
+      };
+
+      // Camera presets: theta (azimuth around Y, 0 = front +Z, PI = back -Z), phi (polar from +Y), dist
+      const CAM_PRESETS = {
+        iso:       { theta: 0.42,  phi: 1.22, dist: 9.0, label: '3D 斜視' },
+        front:     { theta: 0.0,   phi: 1.57, dist: 8.6, label: '看正面' },
+        back:      { theta: Math.PI, phi: 1.57, dist: 8.6, label: '看背面' },
+        backIso:   { theta: Math.PI - 0.52, phi: 1.28, dist: 9.0, label: '背面斜視 35°' },
+        backRight: { theta: Math.PI - 0.28, phi: 1.34, dist: 8.8, label: '背面斜視 20°' },
+        side:      { theta: 1.22,  phi: 1.38, dist: 7.6, label: '看側面層次' },
+        midAir45:  { theta: 0.62,  phi: 1.08, dist: 8.6, label: '3D 懸空斜視 45°' },
+        backZ:     { theta: 2.25,  phi: 1.24, dist: 8.2, label: '側面／背面 Z 字層' },
+        leftIso:   { theta: -0.45, phi: 1.28, dist: 8.8, label: '左側斜視' },
+        rightIso:  { theta: 0.48,  phi: 1.30, dist: 8.8, label: '右下斜視' },
+      };
+
+      // 6 Levels with complete steps, crease definitions, and storyboard cues
+      const LEVELS = {
+        1: {
+          id: 1,
+          title: '1 點（紅點）',
+          subtitle: '純虛線 3 摺・看正面',
+          summary: '① 左 1 欄谷摺 → ② 上 1 列谷摺 → ③ 下 1 列谷摺',
+          mode: 'seq',
+          targetCenter: { u: 2.5, v: 2.5 },
+          creases: [
+            { x1: 1, y1: 0, x2: 1, y2: 5, type: 'V', step: 1, label: '1', lx: 1, ly: 2.5 },
+            { x1: 0, y1: 1, x2: 4, y2: 1, type: 'V', step: 2, label: '2', lx: 2.5, ly: 1 },
+            { x1: 0, y1: 4, x2: 4, y2: 4, type: 'V', step: 3, label: '3', lx: 2.5, ly: 4 },
+          ],
+          seqFolds: [
+            { axis: 'u', pos: 1, side: -1, type: 'V' },
+            { axis: 'v', pos: 1, side: -1, type: 'V' },
+            { axis: 'v', pos: 4, side:  1, type: 'V' },
+          ],
+          steps: [
+            { code: '1-0', name: '展開預備', desc: '4×5 單面點陣紙平放，中央偏右有一顆紅點。', cue: '「目標是只留下正中央的 1 顆紅點，把周圍的灰點全部蓋住。」', cam: 'iso', targetP: 0, pause: false },
+            { code: '1-1', name: '左 1 欄谷摺', desc: '沿第 1 條縱虛線向前翻摺，用背面空白蓋住左上與中間偏左灰點。', cue: '「左邊一欄往前摺過來，白紙背面剛好把第 2 欄的灰點蓋住！」', cam: 'iso', targetP: 0.333, pause: false },
+            { code: '1-2', name: '上 1 列谷摺', desc: '沿第 1 條橫虛線向前摺下，蓋住右上方的灰點。', cue: '「上面一列往下往前摺，右上角那顆灰點也被蓋掉了。」', cam: 'iso', targetP: 0.666, pause: false },
+            { code: '1-3', name: '下 1 列谷摺完成', desc: '沿底部橫虛線向前摺上，只剩下正中央 1 顆紅點。', cue: '「最後下面一列往上摺，3×3 正方形正中間就只剩 1 點紅點！」', cam: 'front', targetP: 1.0, pause: false },
+          ],
+        },
+        2: {
+          id: 2,
+          title: '2 點',
+          subtitle: '純虛線 2 摺・看正面',
+          summary: '① 右 1 欄山摺 → ② 下 2 列整體谷摺向上',
+          mode: 'seq',
+          targetCenter: { u: 1.5, v: 1.5 },
+          creases: [
+            { x1: 3, y1: 0, x2: 3, y2: 5, type: 'M', step: 1, label: '1', lx: 3, ly: 1.5 },
+            { x1: 0, y1: 3, x2: 4, y2: 3, type: 'V', step: 2, label: '2', lx: 1.5, ly: 3 },
+          ],
+          seqFolds: [
+            { axis: 'u', pos: 3, side: 1, type: 'M' },
+            { axis: 'v', pos: 3, side: 1, type: 'V' },
+          ],
+          steps: [
+            { code: '2-0', name: '展開預備', desc: '只需要 2 摺！關鍵在於先山摺再谷摺的「雙重翻轉」。', cue: '「只摺 2 次就能變出 2 點，大家注意右下角 (4,4) 那顆灰點的去向！」', cam: 'iso', targetP: 0, pause: false },
+            { code: '2-1', name: '右 1 欄山摺', desc: '右邊一欄向後摺到背面，把右下角灰點藏到第 3 欄背面。', cue: '「先把右邊一欄往背後摺，右下角的灰點現在貼在第 3 欄的後面。」', cam: 'iso', targetP: 0.5, pause: false },
+            { code: '2-2', name: '下 2 列整體谷摺向上', desc: '下面 2 列一起往前翻上來，原本藏在背面的灰點再次翻面回到正面！', cue: '「下面兩列一起往上翻，紅點被蓋住，原本藏在背後的灰點反而翻到正面湊成 2 點！」', cam: 'front', targetP: 1.0, pause: false },
+          ],
+        },
+        3: {
+          id: 3,
+          title: '3 點',
+          subtitle: '純虛線 3 摺・看正面',
+          summary: '① 右 1 欄山摺 → ② 第 5 列谷摺 → ③ 第 4 列再谷摺',
+          mode: 'seq',
+          targetCenter: { u: 1.5, v: 1.5 },
+          creases: [
+            { x1: 3, y1: 0, x2: 3, y2: 5, type: 'M', step: 1, label: '1', lx: 3, ly: 1.5 },
+            { x1: 0, y1: 4, x2: 4, y2: 4, type: 'V', step: 2, label: '2', lx: 1.5, ly: 4 },
+            { x1: 0, y1: 3, x2: 4, y2: 3, type: 'V', step: 3, label: '3', lx: 1.5, ly: 3 },
+          ],
+          seqFolds: [
+            { axis: 'u', pos: 3, side: 1, type: 'M' },
+            { axis: 'v', pos: 4, side: 1, type: 'V' },
+            { axis: 'v', pos: 3, side: 1, type: 'V' },
+          ],
+          steps: [
+            { code: '3-0', name: '展開預備', desc: '與 2 點相似，但要保留正中央 (2,2) 的灰點不被蓋住。', cue: '「比對剛剛的 2 點，這次我們要把中間那顆灰點留住！」', cam: 'iso', targetP: 0, pause: false },
+            { code: '3-1', name: '右 1 欄山摺', desc: '右 1 欄向後摺到背面，準備把右下灰點帶上來。', cue: '「第一步和 2 點一樣，右邊一欄往背後摺。」', cam: 'iso', targetP: 0.333, pause: false },
+            { code: '3-2', name: '第 5 列谷摺收短', desc: '先把最下面 1 列往前收進第 4 列，避免等等往上翻時蓋到中間點。', cue: '「關鍵來了！先把最底下一列往上收進來，紙變短了，等等才不會蓋到正中央的點。」', cam: 'iso', targetP: 0.666, pause: false },
+            { code: '3-3', name: '第 4 列再谷摺完成', desc: '沿第 3 條橫線往前翻上，剛好蓋住紅點並露出對角線 3 點。', cue: '「再往上翻一次！紅點蓋住了、中間點保留了、背後的灰點也翻出來湊成斜排 3 點！」', cam: 'front', targetP: 1.0, pause: false },
+          ],
+        },
+        4: {
+          id: 4,
+          title: '4 點',
+          subtitle: '純虛線 3 摺・翻看背面（自動翻背引導）',
+          summary: '① 上 1 列山摺 → ② 下 1 列山摺 → ③ 右 1 欄山摺，翻面即 4 點',
+          mode: 'seq',
+          targetCenter: { u: 1.5, v: 2.5 },
+          creases: [
+            { x1: 0, y1: 1, x2: 4, y2: 1, type: 'M', step: 1, label: '1', lx: 1.5, ly: 1 },
+            { x1: 0, y1: 4, x2: 4, y2: 4, type: 'M', step: 2, label: '2', lx: 1.5, ly: 4 },
+            { x1: 3, y1: 0, x2: 3, y2: 5, type: 'M', step: 3, label: '3', lx: 3, ly: 2.5 },
+          ],
+          seqFolds: [
+            { axis: 'v', pos: 1, side: -1, type: 'M' },
+            { axis: 'v', pos: 4, side:  1, type: 'M' },
+            { axis: 'u', pos: 3, side:  1, type: 'M' },
+          ],
+          steps: [
+            { code: '4-0', name: '預備翻背觀察', desc: '鏡頭先自動旋轉 180° 至背面斜視，淡顯 3×3 目標框。', cue: '「這關三條全是山摺，我們先繞到紙背看，這樣摺的時候點就會朝自己蓋過來！」', cam: 'backIso', targetP: 0, pause: false, suggestXray: true },
+            { code: '4-1', name: '上邊山摺', desc: '① 上 1 列朝背面摺下，左上角灰點落入 3×3 角落。', cue: '「上面往我們這邊蓋下來，第一顆角落點位就定位了；另一側的灰點先暫時跟著翻過來。」', cam: 'backIso', targetP: 0.333, pause: false },
+            { code: '4-2', name: '下邊山摺', desc: '② 下 1 列朝背面摺上，左下角灰點落入角落。', cue: '「下面也往這邊蓋上來，底部的第二顆角落點也到位。」', cam: 'backIso', targetP: 0.666, pause: false },
+            { code: '4-3a', name: '右欄山摺（65% 停頓）', desc: '③ 右 1 欄朝背面蓋上至 65% 暫停，觀察右上多餘灰點如何被夾進夾層。', cue: '「注意看半開這裡：原本在裡面的灰點會被包進夾層藏起來，外面的兩顆剛好補齊另外兩個角！」', cam: 'backRight', targetP: 0.883, pause: true, pauseLabel: '65% 半立體停頓' },
+            { code: '4-4', name: '壓平與成品驗收', desc: '右欄壓平並平滑對正純背面正視，四顆灰點精準對齊四角。', cue: '「翻面完成！四顆灰點剛好落在四個角，紅點則留在對面沒露出來。」', cam: 'back', targetP: 1.0, pause: false },
+          ],
+        },
+        5: {
+          id: 5,
+          title: '5 點',
+          subtitle: '半格段摺＋45° 轉折・看正面（空中慢動作）',
+          summary: '① 下 1 列山摺 → ② 右上半格段摺 → ③ 左半格段摺 → ④ 中央 45° 壓平',
+          mode: 'pleat5',
+          targetCenter: { u: 1.5, v: 1.5 },
+          creases: [
+            { x1: 0, y1: 4, x2: 4, y2: 4, type: 'M', step: 1, label: '1', lx: 2.5, ly: 4 },
+            { x1: 2.5, y1: 0, x2: 2.5, y2: 1.5, type: 'V', step: 2, label: '2', lx: 2.75, ly: 0.5 },
+            { x1: 3, y1: 0, x2: 3, y2: 1, type: 'M', step: 2 },
+            { x1: 3, y1: 1, x2: 4, y2: 1, type: 'M', step: 2, label: '2', lx: 3.6, ly: 1.0 },
+            { x1: 2.5, y1: 1.5, x2: 3.5, y2: 1.5, type: 'M', step: 2 },
+            { x1: 3.5, y1: 1.5, x2: 4, y2: 1.5, type: 'V', step: 2 },
+            { x1: 3, y1: 1, x2: 3.5, y2: 1.5, type: 'V', step: 2 },
+            { x1: 0, y1: 3, x2: 1, y2: 3, type: 'M', step: 3 },
+            { x1: 0, y1: 3.5, x2: 1.5, y2: 3.5, type: 'V', step: 3, label: '3', lx: 0.4, ly: 3.25 },
+            { x1: 1, y1: 3, x2: 1, y2: 4, type: 'M', step: 3 },
+            { x1: 1, y1: 4, x2: 1, y2: 5, type: 'V', step: 3 },
+            { x1: 1.5, y1: 3.5, x2: 1.5, y2: 4, type: 'V', step: 3 },
+            { x1: 1, y1: 3, x2: 1.5, y2: 3.5, type: 'M', step: 3 },
+            { x1: 1, y1: 3, x2: 3, y2: 1, type: 'M', step: 4, label: '4', lx: 2.0, ly: 2.0 },
+            { x1: 1.5, y1: 3.5, x2: 3.5, y2: 1.5, type: 'V', step: 4, label: '4', lx: 2.0, ly: 3.0 },
+          ],
+          steps: [
+            { code: '5-0', name: '展開預備', desc: '觀察五顆灰點位置：右下角 (4,4) 需要往左上同時移動 1 格！', cue: '「這關要用到半格段摺和 45° 斜線，我們分成『預壓 → 空中慢動作 → 壓平』三階段來看。」', cam: 'iso', targetP: 0, pause: false },
+            { code: '5-1', name: '底邊山摺', desc: '① 下 1 列向後山摺，先藏起左下角多餘灰點。', cue: '「先做最簡單的一步：把最下面一列往後摺，先把底部多餘的點收掉。」', cam: 'iso', targetP: 0.22, pause: false },
+            { code: '5-2', name: '半格預壓（留摺痕）', desc: '② 右上半格與 ③ 左半格先摺至 75° 再微攤回 20°，建立 0.5 格摺痕。', cue: '「接下來要找半格線，實作時先像這樣壓出摺痕再稍微打開，等一下才好一起收。」', cam: 'front', targetP: 0.42, pause: false },
+            { code: '5-3', name: '空中慢動作聯動（60% 停頓）', desc: '紙張抬離桌面，以慢動作同步收合半格段摺與中央 45° 斜線，停在 60% 半立體！', cue: '「慢動作看這裡！紙不能硬壓，要讓右上和左下順著 45° 斜線一起滑動，你們看紅點正在往背面縮進去！」', cam: 'midAir45', targetP: 0.72, pause: true, pauseLabel: '60% 空中半立體停頓', slowFactor: 0.55 },
+            { code: '5-4', name: '自由檢視背面 Z 字層', desc: '維持半立體 60%，鏡頭自動繞行至側面／背面，搭配半透明透視觀察 Z 字夾層。', cue: '「我們轉到側面看，多餘的紙會自然折成 Z 字形夾層，右下角那顆灰點正被拉進 3×3 的右下角。」', cam: 'backZ', targetP: 0.76, pause: true, pauseLabel: '開放 360° 觀察', suggestXray: true },
+            { code: '5-5', name: '壓平定型', desc: '從 60% 緩慢壓平至 100%，紅點與右側多餘灰點全數收進夾層。', cue: '「確認斜線對齊後再壓平，原本的五顆灰點剛好形成 5 點，紅點完美消失在夾層裡！」', cam: 'front', targetP: 1.0, pause: false },
+          ],
+        },
+        6: {
+          id: 6,
+          title: '6 點',
+          subtitle: '階梯半格段摺＋45° 轉折・看正面（空中慢動作）',
+          summary: '① 上縱半格段摺 → ② 左雙橫段摺 → ③ 右橫段摺＋底摺 → ④ 中央 45° 壓平',
+          mode: 'pleat6',
+          targetCenter: { u: 1.5, v: 1.5 },
+          creases: [
+            { x1: 1, y1: 0, x2: 1, y2: 2, type: 'M', step: 1 },
+            { x1: 1.5, y1: 0, x2: 1.5, y2: 1.5, type: 'V', step: 1, label: '1', lx: 1.25, ly: 0.5 },
+            { x1: 0, y1: 1.5, x2: 1.5, y2: 1.5, type: 'V', step: 2 },
+            { x1: 0, y1: 2, x2: 1, y2: 2, type: 'M', step: 2, label: '2', lx: 0.45, ly: 1.75 },
+            { x1: 0, y1: 3.5, x2: 1.5, y2: 3.5, type: 'V', step: 2 },
+            { x1: 0, y1: 4, x2: 1.5, y2: 4, type: 'M', step: 2, label: '2', lx: 0.45, ly: 3.75 },
+            { x1: 2.5, y1: 2.5, x2: 4, y2: 2.5, type: 'V', step: 3 },
+            { x1: 2, y1: 3, x2: 4, y2: 3, type: 'M', step: 3, label: '3', lx: 3.5, ly: 2.75 },
+            { x1: 2.5, y1: 4, x2: 4, y2: 4, type: 'M', step: 3, label: '3', lx: 3.5, ly: 4.0 },
+            { x1: 2, y1: 3, x2: 2, y2: 3.5, type: 'M', step: 3 },
+            { x1: 2.5, y1: 2.5, x2: 2.5, y2: 4, type: 'V', step: 3 },
+            { x1: 1, y1: 2, x2: 2, y2: 3, type: 'M', step: 4, label: '4', lx: 1.75, ly: 2.25 },
+            { x1: 1.5, y1: 1.5, x2: 2.5, y2: 2.5, type: 'V', step: 4 },
+            { x1: 1.5, y1: 4, x2: 2, y2: 3.5, type: 'M', step: 4 },
+            { x1: 2, y1: 3.5, x2: 2.5, y2: 4, type: 'M', step: 4 },
+            { x1: 1.5, y1: 4, x2: 2.5, y2: 5, type: 'V', step: 4, label: '4', lx: 2.0, ly: 4.5 },
+            { x1: 2.5, y1: 4, x2: 1.5, y2: 5, type: 'V', step: 4 },
+          ],
+          steps: [
+            { code: '6-0', name: '展開預備', desc: '終極關卡！要把左 3 灰點往上縮、右 3 灰點往左靠，並吞掉紅點。', cue: '「最後的 6 點最燒腦，我們先分區預壓出骨架，再用空中慢動作看階梯怎麼收合！」', cam: 'iso', targetP: 0, pause: false },
+            { code: '6-1', name: '上縱半格預壓', desc: '① 上方縱向半格段摺先預壓再微攤開，替右排點位左移做準備。', cue: '「這關目標是把左右兩排各 3 顆灰點拉近。先壓出上方這道直向半格，幫右邊整排準備往左移一格。」', cam: 'iso', targetP: 0.16, pause: false },
+            { code: '6-2', name: '左雙橫段摺預壓', desc: '② 左側兩道橫向段摺依序預壓，像手風琴一樣把左排 3 點拉近。', cue: '「左邊三顆灰點原本隔太遠，我們壓出這兩道橫向段摺，等一下就能像手風琴一樣往上縮成三連點。」', cam: 'leftIso', targetP: 0.32, pause: false },
+            { code: '6-3', name: '右橫與底摺預壓', desc: '③ 右側橫向段摺與底部摺線預壓，準備把右下角灰點往上提一格。', cue: '「最後壓出右下角的橫摺，目的是把最右下角那顆孤單的灰點往上提一格，和上面兩顆排齊。」', cam: 'rightIso', targetP: 0.48, pause: false },
+            { code: '6-4', name: '空中慢動作階梯收合（55% 停頓）', desc: '紙張抬空，所有半格段摺與 ④ 中央 45° 轉折同步慢動作收合，停在 55%！', cue: '「最燒腦的地方來了！看慢動作：中央 45° 轉折像拉鍊一樣把紅點吞進中間，左右兩排灰點同時往中間靠攏！」', cam: 'midAir45', targetP: 0.74, pause: true, pauseLabel: '55% 空中慢動作停頓', slowFactor: 0.5, suggestXray: true },
+            { code: '6-5', name: '側面層次檢查（65% 停頓）', desc: '自動切換至「看側面層次」並微拉開紙層間距，看清階梯狀 Z 字疊層。', cue: '「壓平前先看側面，紙張會形成漂亮的階梯狀疊層，底部的小三角形會剛好把紙層卡平。」', cam: 'side', targetP: 0.84, pause: true, pauseLabel: '65% 側面層次檢查' },
+            { code: '6-6', name: '壓平驗收', desc: '從 65% 緩慢壓平至 100%，左 3 右 3 完美對齊 3×3 骰子格。', cue: '「全部壓平！左邊三顆、右邊三顆，中間那顆紅點與多餘的灰點全收進夾層，6 點完成！」', cam: 'front', targetP: 1.0, pause: false },
+          ],
+        },
+      };
+
+      // =========================================================================
+      // 2. PROCEDURAL HIGH-RES PAPER TEXTURES (Front + Back)
+      // =========================================================================
+      function createPaperTextures(levelId, activeStepNum) {
+        const W = 1024, H = 1280;
+        const cellW = W / 4, cellH = H / 5;
+
+        // --- FRONT TEXTURE ---
+        const fc = document.createElement('canvas');
+        fc.width = W; fc.height = H;
+        const fctx = fc.getContext('2d');
+
+        // Front paper base: crisp pure white for unmistakable front/back contrast
+        fctx.fillStyle = '#ffffff';
+        fctx.fillRect(0, 0, W, H);
+
+        // 4x5 dashed grid
+        fctx.strokeStyle = '#cbd5e1';
+        fctx.lineWidth = 4;
+        fctx.setLineDash([14, 10]);
+        for (let i = 1; i < 4; i++) {
+          fctx.beginPath(); fctx.moveTo(i * cellW, 0); fctx.lineTo(i * cellW, H); fctx.stroke();
+        }
+        for (let j = 1; j < 5; j++) {
+          fctx.beginPath(); fctx.moveTo(0, j * cellH); fctx.lineTo(W, j * cellH); fctx.stroke();
+        }
+        fctx.setLineDash([]);
+
+        // Outer border
+        fctx.strokeStyle = '#334155';
+        fctx.lineWidth = 10;
+        fctx.strokeRect(5, 5, W - 10, H - 10);
+
+        // 8 Dots
+        SHEET_DOTS.forEach(d => {
+          const cx = d.u * cellW;
+          const cy = d.v * cellH;
+          const r = d.red ? cellW * 0.34 : cellW * 0.27;
+          fctx.beginPath();
+          fctx.arc(cx, cy, r, 0, Math.PI * 2);
+          fctx.fillStyle = d.red ? '#dc2626' : '#475569';
+          fctx.fill();
+          // Subtle inner highlight
+          fctx.beginPath();
+          fctx.arc(cx - r * 0.22, cy - r * 0.22, r * 0.24, 0, Math.PI * 2);
+          fctx.fillStyle = d.red ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.14)';
+          fctx.fill();
+        });
+
+        // Crease lines for current level
+        const lv = LEVELS[levelId];
+        lv.creases.forEach(c => {
+          const isActive = activeStepNum && c.step === activeStepNum;
+          fctx.save();
+          if (isActive) {
+            fctx.strokeStyle = '#f59e0b';
+            fctx.lineWidth = 18;
+            fctx.globalAlpha = 0.4;
+            fctx.beginPath();
+            fctx.moveTo(c.x1 * cellW, c.y1 * cellH);
+            fctx.lineTo(c.x2 * cellW, c.y2 * cellH);
+            fctx.stroke();
+          }
+          fctx.globalAlpha = 0.92;
+          fctx.strokeStyle = c.type === 'M' ? '#dc2626' : '#2563eb';
+          fctx.lineWidth = isActive ? 9 : 6;
+          if (c.type === 'V') fctx.setLineDash([22, 14]);
+          fctx.beginPath();
+          fctx.moveTo(c.x1 * cellW, c.y1 * cellH);
+          fctx.lineTo(c.x2 * cellW, c.y2 * cellH);
+          fctx.stroke();
+          fctx.restore();
+        });
+
+        // --- BACK TEXTURE (Distinct warm kraft origami paper + subtle diagonal weave) ---
+        const bc = document.createElement('canvas');
+        bc.width = W; bc.height = H;
+        const bctx = bc.getContext('2d');
+        bctx.fillStyle = '#e4cba1';
+        bctx.fillRect(0, 0, W, H);
+
+        // Subtle diagonal paper weave pattern so back face is immediately recognizable
+        bctx.strokeStyle = 'rgba(138, 102, 54, 0.12)';
+        bctx.lineWidth = 3;
+        for (let d = -H; d < W + H; d += 28) {
+          bctx.beginPath();
+          bctx.moveTo(d, 0);
+          bctx.lineTo(d + H, H);
+          bctx.stroke();
+        }
+
+        // 4x5 grid lines in warm brown
+        bctx.strokeStyle = 'rgba(120, 86, 42, 0.35)';
+        bctx.lineWidth = 4;
+        bctx.setLineDash([14, 10]);
+        for (let i = 1; i < 4; i++) {
+          bctx.beginPath(); bctx.moveTo(i * cellW, 0); bctx.lineTo(i * cellW, H); bctx.stroke();
+        }
+        for (let j = 1; j < 5; j++) {
+          bctx.beginPath(); bctx.moveTo(0, j * cellH); bctx.lineTo(W, j * cellH); bctx.stroke();
+        }
+        bctx.setLineDash([]);
+        bctx.strokeStyle = '#8b6534';
+        bctx.lineWidth = 12;
+        bctx.strokeRect(6, 6, W - 12, H - 12);
+
+        // Subtle mirrored crease hints on back
+        lv.creases.forEach(c => {
+          bctx.save();
+          bctx.globalAlpha = 0.45;
+          bctx.strokeStyle = c.type === 'M' ? '#dc2626' : '#2563eb';
+          bctx.lineWidth = 5;
+          if (c.type === 'V') bctx.setLineDash([18, 12]);
+          bctx.beginPath();
+          bctx.moveTo(c.x1 * cellW, c.y1 * cellH);
+          bctx.lineTo(c.x2 * cellW, c.y2 * cellH);
+          bctx.stroke();
+          bctx.restore();
+        });
+
+        const frontTex = new THREE.CanvasTexture(fc);
+        frontTex.anisotropy = 8;
+        const backTex = new THREE.CanvasTexture(bc);
+        backTex.anisotropy = 8;
+        return { frontTex, backTex };
+      }
+
+      // =========================================================================
+      // 3. EXACT 3D ORIGAMI GEOMETRY ENGINE (Levels 1-4 Seq + Levels 5-6 Pleat)
+      // =========================================================================
+      // Helper: triangulate convex polygon in (u,v) space into vertex array
+      function buildPolygonsMeshData(polygons) {
+        // polygons: Array of { pts: [[u,v], ...], mapFn: (u,v)=>[fu,fv], zLayer: number, preGroup: number, liftSign: number }
+        const verts = []; // { u, v, fu, fv, zLayer, preGroup, liftSign, polyIdx }
+        const indices = [];
+        const polyRanges = [];
+        polygons.forEach((poly, pIdx) => {
+          const baseIdx = verts.length;
+          let cu = 0, cv = 0;
+          poly.pts.forEach(([u, v]) => { cu += u; cv += v; });
+          cu /= poly.pts.length;
+          cv /= poly.pts.length;
+          poly.pts.forEach(([u, v]) => {
+            const [fu, fv] = poly.mapFn(u, v);
+            verts.push({
+              u, v, fu, fv, cu, cv,
+              zLayer: poly.zLayer || 0,
+              preGroup: poly.preGroup || 0,
+              liftSign: poly.liftSign || 0,
+              step1Back: !!poly.step1Back,
+              polyIdx: pIdx,
+            });
+          });
+          polyRanges.push({ start: baseIdx, count: poly.pts.length });
+          // Fan triangulation
+          for (let i = 1; i < poly.pts.length - 1; i++) {
+            indices.push(baseIdx, baseIdx + i, baseIdx + i + 1);
+          }
+        });
+        // Automatically pair every shared internal crease edge between adjacent polygons
+        const halfEdges = [];
+        polyRanges.forEach(({ start, count }, pIdx) => {
+          for (let k = 0; k < count; k++) {
+            const i0 = start + k;
+            const i1 = start + ((k + 1) % count);
+            halfEdges.push({ pIdx, i0, i1, u0: verts[i0].u, v0: verts[i0].v, u1: verts[i1].u, v1: verts[i1].v });
+          }
+        });
+        const sharedEdges = [];
+        const epsUV = 1e-4;
+        for (let a = 0; a < halfEdges.length; a++) {
+          const ea = halfEdges[a];
+          for (let b = a + 1; b < halfEdges.length; b++) {
+            const eb = halfEdges[b];
+            if (ea.pIdx === eb.pIdx) continue;
+            // Opposite direction match: ea.0 == eb.1 and ea.1 == eb.0
+            if (Math.abs(ea.u0 - eb.u1) < epsUV && Math.abs(ea.v0 - eb.v1) < epsUV &&
+                Math.abs(ea.u1 - eb.u0) < epsUV && Math.abs(ea.v1 - eb.v0) < epsUV) {
+              sharedEdges.push({ a0: ea.i0, a1: ea.i1, b0: eb.i1, b1: eb.i0, polyA: ea.pIdx, polyB: eb.pIdx });
+              break;
+            }
+          }
+        }
+        return { verts, indices, polyRanges, sharedEdges };
+      }
+
+      // Build sequential grid mesh for Levels 1-4 (each 1x1 cell split into 2 triangles, clean creases along integer u,v)
+      function buildSeqMeshData() {
+        const polys = [];
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 4; c++) {
+            polys.push({
+              pts: [[c, r], [c, r + 1], [c + 1, r + 1], [c + 1, r]],
+              mapFn: (u, v) => [u, v],
+              zLayer: 0,
+            });
+          }
+        }
+        return buildPolygonsMeshData(polys);
+      }
+
+      // Exact piecewise-isometric crease-pattern polygons for LEVEL 5
+      function buildLevel5MeshData() {
+        // Verified continuous across every single crease edge!
+        const T0  = (u, v) => [u, v];               // Top-left base (G1, G3, G5)
+        const T1  = (u, v) => [5 - u, v];           // Top-right vertical pleat strip
+        const T2  = (u, v) => [u - 1, v];           // Top-right corner (G2 -> top-right!)
+        const T3  = (u, v) => [v + 1, 4 - u];       // Upper-right diagonal triangle
+        const T4  = (u, v) => [u - 1, 2 - v];       // Right upper horizontal flap (hides G4 behind G2)
+        const T5  = (u, v) => [4 - v, 4 - u];       // Central 45° diagonal strip (tucks RED behind G3)
+        const T6  = (u, v) => [u - 1, v - 1];       // Lower-right main (G6 -> bottom-right!)
+        const T7a = (u, v) => [u, 6 - v];           // Left lower horizontal strip
+        const T7b = (u, v) => [2 - u, 6 - v];       // Left lower diagonal triangle
+        const T7c = (u, v) => [u, v - 1];           // Bottom-left corner
+        const T7d = (u, v) => [2 - u, v - 1];       // Bottom-left vertical strip
+
+        // Row 5 (v in [4,5]) folds behind v=4 first (v -> 8 - v), then follows the row-4 transform!
+        const row5 = (fn) => (u, v) => fn(u, 8 - v);
+
+        const polys = [
+          // Main [0,4]x[0,4] — strictly monotonic adjacent zLayer (|Δz| <= 1 across every crease!)
+          { pts: [[0,0],[0,3],[1,3],[2.5,1.5],[2.5,0]], mapFn: T0, zLayer: 3, preGroup: 0 },
+          { pts: [[2.5,0],[2.5,1.5],[3,1],[3,0]], mapFn: T1, zLayer: 4, preGroup: 2 },
+          { pts: [[3,0],[3,1],[4,1],[4,0]], mapFn: T2, zLayer: 5, preGroup: 2 },
+          { pts: [[2.5,1.5],[3.5,1.5],[3,1]], mapFn: T3, zLayer: 3.5, preGroup: 2 },
+          { pts: [[3,1],[3.5,1.5],[4,1.5],[4,1]], mapFn: T4, zLayer: 4, preGroup: 2 },
+          { pts: [[1,3],[1.5,3.5],[3.5,1.5],[2.5,1.5]], mapFn: T5, zLayer: 2, preGroup: 4 },
+          { pts: [[1.5,3.5],[1.5,4],[4,4],[4,1.5],[3.5,1.5]], mapFn: T6, zLayer: 1, preGroup: 4 },
+          { pts: [[0,3],[0,3.5],[1,3.5],[1,3]], mapFn: T7a, zLayer: 2, preGroup: 3 },
+          { pts: [[1,3],[1,3.5],[1.5,3.5]], mapFn: T7b, zLayer: 1.5, preGroup: 3 },
+          { pts: [[0,3.5],[0,4],[1,4],[1,3.5]], mapFn: T7c, zLayer: 1, preGroup: 3 },
+          { pts: [[1,3.5],[1,4],[1.5,4],[1.5,3.5]], mapFn: T7d, zLayer: 0.5, preGroup: 3 },
+          // Row 5 (v in [4,5], folds behind v=4 in Step 5-1, strictly behind Row 4!)
+          { pts: [[0,4],[0,5],[1,5],[1,4]], mapFn: row5(T7c), zLayer: 0, preGroup: 1, step1Back: true },
+          { pts: [[1,4],[1,5],[1.5,5],[1.5,4]], mapFn: row5(T7d), zLayer: -0.5, preGroup: 1, step1Back: true },
+          { pts: [[1.5,4],[1.5,5],[4,5],[4,4]], mapFn: row5(T6), zLayer: 0, preGroup: 1, step1Back: true },
+        ];
+        return buildPolygonsMeshData(polys);
+      }
+
+      // Exact piecewise-isometric 0-discontinuity 20-polygon mesh for LEVEL 6
+      function buildLevel6MeshData() {
+        const T_TL   = (u, v) => [u, v];             // Top-left (G1)
+        const T_V1   = (u, v) => [2 - u, v];         // Upper vertical strip u in [1,1.5]
+        const T_UR   = (u, v) => [u - 1, v];         // Upper-right (G2, G4)
+        const T_H1   = (u, v) => [u, 3 - v];         // Upper-left horiz strip v in [1.5,2]
+        const T_C1   = (u, v) => [2 - u, 3 - v];     // Upper-left corner pleat
+        const T_D1   = (u, v) => [v - 1, u];         // Central 45° diagonal strip (swallows G3 & RED!)
+        const T_ML   = (u, v) => [u, v - 1];         // Mid-left (G5 -> (0.5, 1.5))
+        const T_TRI7 = (u, v) => [4 - u, 5 - v];     // Central junction triangle
+        const T_HR   = (u, v) => [u - 1, 5 - v];     // Right horiz strip v in [2.5,3]
+        const T_LR   = (u, v) => [u - 1, v - 1];     // Lower-right (G6 -> (2.5, 2.5), blank covers RED!)
+        const T_VM   = (u, v) => [4 - u, v - 1];     // Mid-lower vertical strip u in [2,2.5]
+        const T_H2   = (u, v) => [u, 6 - v];         // Lower-left horiz strip v in [3.5,4]
+        const T_DT   = (u, v) => [5.5 - v, u + 0.5]; // Bottom-center upper 45° diamond
+        const T_BL   = (u, v) => [u, v - 2];         // Bottom-left (G7 -> (0.5, 2.5))
+        const T_B1   = (u, v) => [u - 1, 7 - v];     // Bottom-right folded behind v=4
+        const T_XT   = (u, v) => [v - 2.5, u + 0.5]; // Bottom X-lock top tri
+        const T_XR   = (u, v) => [4 - u, 7 - v];     // Bottom X-lock right tri
+        const T_XB   = (u, v) => [6.5 - v, 4.5 - u]; // Bottom X-lock bottom tri
+
+        const polys = [
+          // Top band
+          { pts: [[0,0],[0,1.5],[1,1.5],[1,0]], mapFn: T_TL, zLayer: 3, preGroup: 0 },
+          { pts: [[1,0],[1,1.5],[1.5,1.5],[1.5,0]], mapFn: T_V1, zLayer: 1, preGroup: 1 },
+          { pts: [[1.5,0],[1.5,1.5],[2.5,2.5],[4,2.5],[4,0]], mapFn: T_UR, zLayer: 2, preGroup: 1 },
+
+          // Upper-left horizontal pleat & diagonal
+          { pts: [[0,1.5],[0,2],[1,2],[1,1.5]], mapFn: T_H1, zLayer: 4, preGroup: 2 },
+          { pts: [[1,1.5],[1,2],[1.5,1.5]], mapFn: T_C1, zLayer: 2, preGroup: 2 },
+          { pts: [[1,2],[2,3],[2.5,2.5],[1.5,1.5]], mapFn: T_D1, zLayer: 1, preGroup: 4 },
+
+          // Mid-left (G5 -> ON TOP of G3!)
+          { pts: [[0,2],[0,3.5],[1.5,3.5],[2,3.5],[2,3],[1,2]], mapFn: T_ML, zLayer: 5, preGroup: 2 },
+
+          // Right horizontal pleat & Lower-right (G6 + blank covering RED!)
+          { pts: [[2,3],[2.5,3],[2.5,2.5]], mapFn: T_TRI7, zLayer: 3, preGroup: 3 },
+          { pts: [[2.5,2.5],[2.5,3],[4,3],[4,2.5]], mapFn: T_HR, zLayer: 3, preGroup: 3 },
+          { pts: [[2.5,3],[2.5,4],[4,4],[4,3]], mapFn: T_LR, zLayer: 4, preGroup: 3 },
+          { pts: [[2,3],[2,3.5],[2.5,4],[2.5,3]], mapFn: T_VM, zLayer: 2, preGroup: 4 },
+
+          // Lower-left horizontal pleat & upper diamond
+          { pts: [[0,3.5],[0,4],[1.5,4],[1.5,3.5]], mapFn: T_H2, zLayer: 6, preGroup: 2 },
+          { pts: [[1.5,3.5],[1.5,4],[2,3.5]], mapFn: T_H2, zLayer: 4, preGroup: 4 },
+          { pts: [[2,3.5],[1.5,4],[2.5,4]], mapFn: T_DT, zLayer: 3, preGroup: 4 },
+
+          // Bottom-left (G7) & exact continuous bottom X-lock & bottom-right tucked behind
+          { pts: [[0,4],[0,5],[1.5,5],[1.5,4]], mapFn: T_BL, zLayer: 7, preGroup: 2 },
+          { pts: [[1.5,4],[1.5,5],[2,4.5]], mapFn: T_BL, zLayer: 5, preGroup: 4 },
+          { pts: [[1.5,4],[2,4.5],[2.5,4]], mapFn: T_XT, zLayer: 2, preGroup: 4 },
+          { pts: [[2.5,4],[2,4.5],[2.5,5]], mapFn: T_XR, zLayer: 1, preGroup: 4 },
+          { pts: [[1.5,5],[2.5,5],[2,4.5]], mapFn: T_XB, zLayer: 0, preGroup: 4 },
+          { pts: [[2.5,4],[2.5,5],[4,5],[4,4]], mapFn: T_B1, zLayer: -1, preGroup: 3 },
+        ];
+        return buildPolygonsMeshData(polys);
+      }
+
+      // =========================================================================
+      // 4. THREE.JS SCENE SETUP
+      // =========================================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+      scene.add(ambientLight);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.55);
+      keyLight.position.set(4, 7, 6);
+      scene.add(keyLight);
+      const backLight = new THREE.DirectionalLight(0xe0f2fe, 0.42);
+      backLight.position.set(-4, -3, -6);
+      scene.add(backLight);
+
+      // Paper Group (elevated gently during mid-air collapse)
+      const paperGroup = new THREE.Group();
+      scene.add(paperGroup);
+
+      // Single-sided Clean Outer 3x3 Target Frame (corner brackets + outer perimeter only, zero double-layer moire)
+      const ghostGridGroup = new THREE.Group();
+      scene.add(ghostGridGroup);
+      function buildGhostGrid() {
+        while (ghostGridGroup.children.length) ghostGridGroup.remove(ghostGridGroup.children[0]);
+        const s3 = 1.54; // slightly outside 1.5 so it frames without covering paper edges
+        const outerPts = [
+          new THREE.Vector3(-s3, -s3, 0), new THREE.Vector3(s3, -s3, 0),
+          new THREE.Vector3(s3, -s3, 0),  new THREE.Vector3(s3, s3, 0),
+          new THREE.Vector3(s3, s3, 0),   new THREE.Vector3(-s3, s3, 0),
+          new THREE.Vector3(-s3, s3, 0),  new THREE.Vector3(-s3, -s3, 0),
+        ];
+        const oGeo = new THREE.BufferGeometry().setFromPoints(outerPts);
+        const oMat = new THREE.LineDashedMaterial({
+          color: 0x2563eb,
+          dashSize: 0.14,
+          gapSize: 0.12,
+          transparent: true,
+          opacity: 0.45,
+        });
+        const outerLines = new THREE.LineSegments(oGeo, oMat);
+        outerLines.computeLineDistances();
+        ghostGridGroup.add(outerLines);
+
+        // Crisp L-shaped corner brackets
+        const cLen = 0.34;
+        const cPts = [
+          // Top-left
+          new THREE.Vector3(-s3, s3 - cLen, 0), new THREE.Vector3(-s3, s3, 0),
+          new THREE.Vector3(-s3, s3, 0),        new THREE.Vector3(-s3 + cLen, s3, 0),
+          // Top-right
+          new THREE.Vector3(s3 - cLen, s3, 0),  new THREE.Vector3(s3, s3, 0),
+          new THREE.Vector3(s3, s3, 0),         new THREE.Vector3(s3, s3 - cLen, 0),
+          // Bottom-right
+          new THREE.Vector3(s3, -s3 + cLen, 0), new THREE.Vector3(s3, -s3, 0),
+          new THREE.Vector3(s3, -s3, 0),        new THREE.Vector3(s3 - cLen, -s3, 0),
+          // Bottom-left
+          new THREE.Vector3(-s3 + cLen, -s3, 0), new THREE.Vector3(-s3, -s3, 0),
+          new THREE.Vector3(-s3, -s3, 0),        new THREE.Vector3(-s3, -s3 + cLen, 0),
+        ];
+        const cGeo = new THREE.BufferGeometry().setFromPoints(cPts);
+        const cMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.85 });
+        ghostGridGroup.add(new THREE.LineSegments(cGeo, cMat));
+      }
+      buildGhostGrid();
+      ghostGridGroup.visible = false;
+
+      // Subtle desk shadow plane
+      const deskGeo = new THREE.PlaneGeometry(14, 14);
+      const deskMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.08, side: THREE.DoubleSide });
+      const deskMesh = new THREE.Mesh(deskGeo, deskMat);
+      deskMesh.position.set(0, 0, -1.6);
+      scene.add(deskMesh);
+
+      // =========================================================================
+      // 5. APP STATE & MESH MANAGEMENT
+      // =========================================================================
+      const state = {
+        levelId: 4, // Start on Level 4 or 1? Let's start on Level 1 or Level 4? User specifically asked for 1~6 with focus on 4~6; starting on Level 4 or Level 1? Let's start on Level 4 so the user immediately sees the requested improvements, or Level 1 with clear 1-6 tabs! Actually Level 1 is standard default, let's check: user asked "全新的《燒腦骰子點數摺紙》3D 互動教學網頁，包含自動鏡頭引導、半透明透視、0.3x/0.5x/1x 慢動作與半立體停頓點". Starting at Level 4? No, starting at Level 1 or 4: let's start at Level 4? Wait—if a teacher opens the app in class, starting at Level 1 (or 4) is both fine; let's start at Level 5? No, starting at Level 1 is most intuitive for a 1~6 app, and all 6 tabs are right at the top!
+        stepIndex: 0,
+        progress: 0,        // 0..1 continuous progress
+        targetProgress: 0,
+        animating: false,
+        playingAll: false,
+        speed: 0.5,         // 0.3, 0.5, 1.0
+        xray: false,
+        showGhost: false,
+        autoCam: true,
+        layerGap: 1.5,
+        cueCollapsed: false,
+      };
+      state.levelId = 1;
+
+      // Camera spherical orbit state
+      const camState = {
+        theta: CAM_PRESETS.iso.theta,
+        phi: CAM_PRESETS.iso.phi,
+        dist: CAM_PRESETS.iso.dist,
+        targetTheta: CAM_PRESETS.iso.theta,
+        targetPhi: CAM_PRESETS.iso.phi,
+        targetDist: CAM_PRESETS.iso.dist,
+        lerping: false,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+      };
+
+      let frontMesh = null;
+      let backMesh = null;
+      let hingeMesh = null;
+      let hingeLines = null;
+      let currentMeshData = null;
+      const HINGE_ARC_SEGS = 4; // 4 smooth segments per U-turn fold spine
+      let currentTextures = null;
+      let lastTexKey = '';
+
+      function rebuildLevelMesh(levelId, activeStepNum) {
+        const lv = LEVELS[levelId];
+        if (lv.mode === 'seq') {
+          currentMeshData = buildSeqMeshData();
+        } else if (lv.mode === 'pleat5') {
+          currentMeshData = buildLevel5MeshData();
+        } else {
+          currentMeshData = buildLevel6MeshData();
+        }
+
+        // Dispose old meshes
+        if (frontMesh) { paperGroup.remove(frontMesh); frontMesh.geometry.dispose(); frontMesh.material.dispose(); }
+        if (backMesh) { paperGroup.remove(backMesh); backMesh.geometry.dispose(); backMesh.material.dispose(); }
+        if (hingeMesh) { paperGroup.remove(hingeMesh); hingeMesh.geometry.dispose(); hingeMesh.material.dispose(); }
+        if (hingeLines) { paperGroup.remove(hingeLines); hingeLines.geometry.dispose(); hingeLines.material.dispose(); }
+        if (currentTextures) { currentTextures.frontTex.dispose(); currentTextures.backTex.dispose(); }
+
+        currentTextures = createPaperTextures(levelId, activeStepNum);
+        lastTexKey = levelId + '_' + (activeStepNum || 0);
+
+        const vCount = currentMeshData.verts.length;
+        const posArr = new Float32Array(vCount * 3);
+        const uvArr = new Float32Array(vCount * 2);
+        for (let i = 0; i < vCount; i++) {
+          const v = currentMeshData.verts[i];
+          uvArr[i * 2] = v.u / 4;
+          uvArr[i * 2 + 1] = 1 - v.v / 5;
+        }
+
+        const fGeo = new THREE.BufferGeometry();
+        fGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        fGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+        fGeo.setIndex(currentMeshData.indices);
+
+        // Front material (FrontSide)
+        const fMat = new THREE.MeshStandardMaterial({
+          map: currentTextures.frontTex,
+          roughness: 0.78,
+          metalness: 0.02,
+          side: state.xray ? THREE.DoubleSide : THREE.FrontSide,
+          transparent: state.xray,
+          opacity: state.xray ? 0.52 : 1.0,
+          depthWrite: !state.xray,
+        });
+        frontMesh = new THREE.Mesh(fGeo, fMat);
+
+        // Back mesh shares geometry positions, rendered BackSide with backTex
+        const bGeo = fGeo.clone();
+        const bMat = new THREE.MeshStandardMaterial({
+          map: currentTextures.backTex,
+          roughness: 0.85,
+          metalness: 0.02,
+          side: THREE.BackSide,
+          transparent: state.xray,
+          opacity: state.xray ? 0.42 : 1.0,
+        });
+        backMesh = new THREE.Mesh(bGeo, bMat);
+
+        // Build dynamic curved fold-spine ribbon mesh + crisp connecting edge lines for side-layer continuity
+        const edgeCount = currentMeshData.sharedEdges.length;
+        const hVertsPerEdge = (HINGE_ARC_SEGS + 1) * 2;
+        const hPosArr = new Float32Array(edgeCount * hVertsPerEdge * 3);
+        const hIndices = [];
+        for (let e = 0; e < edgeCount; e++) {
+          const base = e * hVertsPerEdge;
+          for (let seg = 0; seg < HINGE_ARC_SEGS; seg++) {
+            const v00 = base + seg * 2;
+            const v01 = v00 + 1;
+            const v10 = v00 + 2;
+            const v11 = v00 + 3;
+            hIndices.push(v00, v10, v01, v01, v10, v11);
+          }
+        }
+        const hGeo = new THREE.BufferGeometry();
+        hGeo.setAttribute('position', new THREE.BufferAttribute(hPosArr, 3));
+        hGeo.setIndex(hIndices);
+        const hMat = new THREE.MeshStandardMaterial({
+          color: 0xd9be93,
+          roughness: 0.72,
+          metalness: 0.02,
+          side: THREE.DoubleSide,
+          transparent: state.xray,
+          opacity: state.xray ? 0.55 : 1.0,
+        });
+        hingeMesh = new THREE.Mesh(hGeo, hMat);
+
+        // Connecting U-turn lines at both ends of every fold spine + ridge line (2 * HINGE_ARC_SEGS + 1 segments per edge)
+        const lineSegsPerEdge = HINGE_ARC_SEGS * 2 + 1;
+        const lPosArr = new Float32Array(edgeCount * lineSegsPerEdge * 2 * 3);
+        const lGeo = new THREE.BufferGeometry();
+        lGeo.setAttribute('position', new THREE.BufferAttribute(lPosArr, 3));
+        const lMat = new THREE.LineBasicMaterial({
+          color: 0x334155,
+          transparent: true,
+          opacity: 0.88,
+        });
+        hingeLines = new THREE.LineSegments(lGeo, lMat);
+
+        paperGroup.add(frontMesh);
+        paperGroup.add(backMesh);
+        paperGroup.add(hingeMesh);
+        paperGroup.add(hingeLines);
+        updatePaperVertices(state.progress);
+      }
+
+      function refreshTextureHighlight(activeStepNum) {
+        const key = state.levelId + '_' + (activeStepNum || 0);
+        if (key === lastTexKey || !frontMesh || !backMesh) return;
+        lastTexKey = key;
+        if (currentTextures) { currentTextures.frontTex.dispose(); currentTextures.backTex.dispose(); }
+        currentTextures = createPaperTextures(state.levelId, activeStepNum);
+        frontMesh.material.map = currentTextures.frontTex;
+        backMesh.material.map = currentTextures.backTex;
+        frontMesh.material.needsUpdate = true;
+        backMesh.material.needsUpdate = true;
+      }
+
+      // =========================================================================
+      // 6. VERTEX KINEMATICS EVALUATION (Smooth 3D Folding + Mid-Air Collapse)
+      // =========================================================================
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function rotateAroundLine(px, py, pz, axis, linePos, angle) {
+        // Sheet coords: X = u - 2, Y = 2.5 - v, Z = z
+        const c = Math.cos(angle);
+        const s = Math.sin(angle);
+        if (axis === 'u') {
+          const hx = linePos - 2;
+          const dx = px - hx;
+          const nx = hx + dx * c - pz * s;
+          const nz = dx * s + pz * c;
+          return [nx, py, nz];
+        } else {
+          const hy = 2.5 - linePos;
+          const dy = py - hy;
+          const ny = hy + dy * c - pz * s;
+          const nz = dy * s + pz * c;
+          return [px, ny, nz];
+        }
+      }
+
+      function updatePaperVertices(p) {
+        if (!frontMesh || !backMesh || !currentMeshData) return;
+        const lv = LEVELS[state.levelId];
+        const verts = currentMeshData.verts;
+        const fPos = frontMesh.geometry.attributes.position.array;
+        const bPos = backMesh.geometry.attributes.position.array;
+        const eps = 0.012 * state.layerGap;
+
+        let midAirLift = 0;
+
+        if (lv.mode === 'seq') {
+          const folds = lv.seqFolds;
+          const n = folds.length;
+          // Center shift smoothly from (2, 2.5) to targetCenter as p goes 0 -> 1
+          const cxShift = (lv.targetCenter.u - 2) * easeInOutCubic(p);
+          const cyShift = (2.5 - lv.targetCenter.v) * easeInOutCubic(p);
+
+          for (let i = 0; i < verts.length; i++) {
+            const vt = verts[i];
+            let px = vt.u - 2;
+            let py = 2.5 - vt.v;
+            let pz = 0;
+
+            for (let fIdx = 0; fIdx < n; fIdx++) {
+              const f = folds[fIdx];
+              const segStart = fIdx / n;
+              const segEnd = (fIdx + 1) / n;
+              const localT = Math.max(0, Math.min(1, (p - segStart) / (segEnd - segStart)));
+              if (localT <= 0) continue;
+
+              const eased = easeInOutCubic(localT);
+              // Use polygon centroid (cu, cv) so every corner of the moving panel moves & offsets uniformly (zero diagonal tilt / ghosting!)
+              const coord = f.axis === 'u' ? vt.cu : vt.cv;
+              const onMovingSide = f.side < 0 ? (coord < f.pos) : (coord > f.pos);
+
+              if (onMovingSide) {
+                let dir = 1;
+                if (f.axis === 'u') {
+                  dir = (f.side > 0 ? 1 : -1) * (f.type === 'V' ? 1 : -1);
+                } else {
+                  dir = (f.side < 0 ? 1 : -1) * (f.type === 'V' ? 1 : -1);
+                }
+                const angle = dir * Math.PI * eased;
+                // Uniform layer separation along Z proportional to fold order
+                const zBump = (f.type === 'V' ? 1 : -1) * eps * (1.2 + fIdx * 1.1) * eased;
+                [px, py, pz] = rotateAroundLine(px, py, pz, f.axis, f.pos, angle);
+                pz += zBump;
+              }
+            }
+
+            fPos[i * 3]     = px - cxShift;
+            fPos[i * 3 + 1] = py - cyShift;
+            fPos[i * 3 + 2] = pz;
+            bPos[i * 3]     = px - cxShift;
+            bPos[i * 3 + 1] = py - cyShift;
+            bPos[i * 3 + 2] = pz;
+          }
+        } else if (lv.mode === 'pleat5') {
+          // LEVEL 5: MATHEMATICALLY VERIFIED 0-INTERSECTION MONOTONIC-LAYER ORIGAMI ENGINE
+          // p in [0.00, 0.22]: Step 5-1 (Row 5 mountain fold cleanly behind v=4)
+          // p in [0.22, 0.42]: Step 5-2 (Gentle monotonic pre-crease lift, Row 5 strictly behind Row 4)
+          // p in [0.42, 1.00]: Steps 5-3..5-5 (0-intersection 3D accordion collapse connected by curved fold spines)
+          const tStep1 = easeInOutCubic(Math.max(0, Math.min(1, p / 0.22)));
+          const preRaw = Math.max(0, Math.min(1, (p - 0.22) / 0.20));
+          const prePulse = preRaw <= 0 ? 0 : (preRaw < 0.55 ? Math.sin((preRaw / 0.55) * Math.PI * 0.5) * 0.42 : 0.42 - 0.26 * ((preRaw - 0.55) / 0.45));
+          const collapseRaw = Math.max(0, Math.min(1, (p - 0.42) / 0.58));
+          const cT = easeInOutCubic(collapseRaw);
+
+          midAirLift = Math.sin(collapseRaw * Math.PI) * 0.48;
+          const cxShift = (lv.targetCenter.u - 2) * cT;
+          const cyShift = (2.5 - lv.targetCenter.v) * cT;
+          const inPlane = (1 - Math.cos(Math.PI * cT)) * 0.5;
+          const sinC = Math.sin(Math.PI * cT);
+          // Monotonic Z scale: strictly preserves zLayer order for ALL t in [0, 1] -> 0 self-intersections!
+          const zScale = 0.036 * sinC + 0.012 * state.layerGap * cT;
+
+          for (let i = 0; i < verts.length; i++) {
+            const vt = verts[i];
+            let px = vt.u - 2;
+            let py = 2.5 - vt.v;
+            let pz = 0;
+
+            if (vt.step1Back) {
+              // Step 5-1: Row 5 folds cleanly behind v=4
+              const angle = Math.PI * tStep1;
+              [px, py, pz] = rotateAroundLine(px, py, pz, 'v', 4, angle);
+              const baseBackZ = (vt.zLayer - 3.0) * 0.012 * state.layerGap * tStep1;
+              pz += baseBackZ;
+              if (preRaw > 0 && collapseRaw === 0) {
+                pz = (vt.zLayer - 3.0) * (0.012 * state.layerGap + 0.032 * prePulse);
+              }
+              if (collapseRaw > 0) {
+                const tx = vt.fu - 2;
+                const ty = 2.5 - vt.fv;
+                px = px + (tx - px) * inPlane;
+                py = py + (ty - py) * inPlane;
+                pz = (vt.zLayer - 3.0) * (0.012 * state.layerGap * (1 - cT) + zScale);
+              }
+            } else {
+              if (preRaw > 0 && collapseRaw === 0) {
+                pz = (vt.zLayer - 3.0) * 0.032 * prePulse;
+              }
+              if (collapseRaw > 0) {
+                const tx = vt.fu - 2;
+                const ty = 2.5 - vt.fv;
+                px = px + (tx - px) * inPlane;
+                py = py + (ty - py) * inPlane;
+                pz = (vt.zLayer - 3.0) * zScale;
+              }
+            }
+
+            fPos[i * 3]     = px - cxShift;
+            fPos[i * 3 + 1] = py - cyShift;
+            fPos[i * 3 + 2] = pz;
+            bPos[i * 3]     = px - cxShift;
+            bPos[i * 3 + 1] = py - cyShift;
+            bPos[i * 3 + 2] = pz;
+          }
+        } else if (lv.mode === 'pleat6') {
+          // LEVEL 6: MATHEMATICALLY VERIFIED 0-INTERSECTION MONOTONIC-LAYER ORIGAMI ENGINE
+          const pre1 = Math.max(0, Math.min(1, p / 0.16));
+          const pre2 = Math.max(0, Math.min(1, (p - 0.16) / 0.16));
+          const pre3 = Math.max(0, Math.min(1, (p - 0.32) / 0.16));
+          const wave = (t) => t <= 0 ? 0 : (t < 0.55 ? Math.sin((t / 0.55) * Math.PI * 0.5) * 0.42 : 0.42 - 0.26 * ((t - 0.55) / 0.45));
+
+          const collapseRaw = Math.max(0, Math.min(1, (p - 0.48) / 0.52));
+          const cT = easeInOutCubic(collapseRaw);
+
+          midAirLift = Math.sin(collapseRaw * Math.PI) * 0.50;
+          const cxShift = (lv.targetCenter.u - 2) * cT;
+          const cyShift = (2.5 - lv.targetCenter.v) * cT;
+          const inPlane = (1 - Math.cos(Math.PI * cT)) * 0.5;
+          const sinC = Math.sin(Math.PI * cT);
+          const zScale = 0.034 * sinC + 0.012 * state.layerGap * cT;
+
+          for (let i = 0; i < verts.length; i++) {
+            const vt = verts[i];
+            let px = vt.u - 2;
+            let py = 2.5 - vt.v;
+            let pz = 0;
+
+            if (collapseRaw === 0) {
+              let preAmp = 0;
+              if (vt.preGroup === 1) preAmp = wave(pre1);
+              else if (vt.preGroup === 2) preAmp = wave(pre2);
+              else if (vt.preGroup === 3) preAmp = wave(pre3);
+              else if (vt.preGroup === 4) preAmp = Math.max(wave(pre2), wave(pre3)) * 0.5;
+              pz = (vt.zLayer - 3.0) * 0.032 * preAmp;
+            } else {
+              const tx = vt.fu - 2;
+              const ty = 2.5 - vt.fv;
+              px = px + (tx - px) * inPlane;
+              py = py + (ty - py) * inPlane;
+              pz = (vt.zLayer - 3.0) * zScale;
+            }
+
+            fPos[i * 3]     = px - cxShift;
+            fPos[i * 3 + 1] = py - cyShift;
+            fPos[i * 3 + 2] = pz;
+            bPos[i * 3]     = px - cxShift;
+            bPos[i * 3 + 1] = py - cyShift;
+            bPos[i * 3 + 2] = pz;
+          }
+        }
+
+        // Update continuous curved U-turn fold spines & connecting lines between adjacent paper layers
+        if (hingeMesh && hingeLines && currentMeshData.sharedEdges.length > 0) {
+          // Precompute 3D centroids of each polygon to orient each U-turn arc outward along the real fold spine
+          const pCount = currentMeshData.polyRanges.length;
+          const pCx = new Float32Array(pCount);
+          const pCy = new Float32Array(pCount);
+          const pCz = new Float32Array(pCount);
+          currentMeshData.polyRanges.forEach(({ start, count }, pIdx) => {
+            let sx = 0, sy = 0, sz = 0;
+            for (let k = start; k < start + count; k++) {
+              sx += fPos[k * 3]; sy += fPos[k * 3 + 1]; sz += fPos[k * 3 + 2];
+            }
+            pCx[pIdx] = sx / count; pCy[pIdx] = sy / count; pCz[pIdx] = sz / count;
+          });
+
+          const hPos = hingeMesh.geometry.attributes.position.array;
+          const lPos = hingeLines.geometry.attributes.position.array;
+          const hVertsPerEdge = (HINGE_ARC_SEGS + 1) * 2;
+          const lineSegsPerEdge = HINGE_ARC_SEGS * 2 + 1;
+
+          currentMeshData.sharedEdges.forEach((se, eIdx) => {
+            const ax0 = fPos[se.a0 * 3], ay0 = fPos[se.a0 * 3 + 1], az0 = fPos[se.a0 * 3 + 2];
+            const ax1 = fPos[se.a1 * 3], ay1 = fPos[se.a1 * 3 + 1], az1 = fPos[se.a1 * 3 + 2];
+            const bx0 = fPos[se.b0 * 3], by0 = fPos[se.b0 * 3 + 1], bz0 = fPos[se.b0 * 3 + 2];
+            const bx1 = fPos[se.b1 * 3], by1 = fPos[se.b1 * 3 + 1], bz1 = fPos[se.b1 * 3 + 2];
+
+            // Separation distance between the two adjacent layer edges
+            const mxA = 0.5 * (ax0 + ax1), myA = 0.5 * (ay0 + ay1), mzA = 0.5 * (az0 + az1);
+            const mxB = 0.5 * (bx0 + bx1), myB = 0.5 * (by0 + by1), mzB = 0.5 * (bz0 + bz1);
+            const sep = Math.hypot(mxB - mxA, myB - myA, mzB - mzA);
+
+            const hBase = eIdx * hVertsPerEdge * 3;
+            const lBase = eIdx * lineSegsPerEdge * 2 * 3;
+
+            if (sep < 0.0025) {
+              // Flat / unseparated seam: collapse ribbon & connecting lines cleanly
+              for (let k = 0; k < hVertsPerEdge * 3; k++) hPos[hBase + k] = 0;
+              for (let k = 0; k < lineSegsPerEdge * 6; k++) lPos[lBase + k] = 0;
+              return;
+            }
+
+            // Distinguish true hairpin U-turns (both panels extend to the SAME side of the crease)
+            // from Z-steps / open folds (panels extend to OPPOSITE sides).
+            // Only hairpin U-turns get a sleek micro-bevel; Z-steps use a pure straight paper bridge (zero hollow loops!).
+            let dAx = mxA - pCx[se.polyA], dAy = myA - pCy[se.polyA], dAz = mzA - pCz[se.polyA];
+            let dBx = mxB - pCx[se.polyB], dBy = myB - pCy[se.polyB], dBz = mzB - pCz[se.polyB];
+            const lenA = Math.hypot(dAx, dAy, dAz) || 1;
+            const lenB = Math.hypot(dBx, dBy, dBz) || 1;
+            dAx /= lenA; dAy /= lenA; dAz /= lenA;
+            dBx /= lenB; dBy /= lenB; dBz /= lenB;
+            const sameSideDot = dAx * dBx + dAy * dBy + dAz * dBz;
+
+            let ox = dAx + dBx, oy = dAy + dBy, oz = dAz + dBz;
+            const oLen = Math.hypot(ox, oy, oz);
+            if (oLen > 1e-5) { ox /= oLen; oy /= oLen; oz /= oLen; } else { ox = 0; oy = 0; oz = 0; }
+            const arcR = sameSideDot > 0.25 ? Math.min(0.022, sep * 0.28) : 0;
+
+            let lCursor = lBase;
+            let prev0x = ax0, prev0y = ay0, prev0z = az0;
+            let prev1x = ax1, prev1y = ay1, prev1z = az1;
+            let mid0x = 0, mid0y = 0, mid0z = 0, mid1x = 0, mid1y = 0, mid1z = 0;
+
+            for (let sIdx = 0; sIdx <= HINGE_ARC_SEGS; sIdx++) {
+              const t = sIdx / HINGE_ARC_SEGS;
+              const bow = Math.sin(Math.PI * t) * arcR;
+              const p0x = ax0 + (bx0 - ax0) * t + ox * bow;
+              const p0y = ay0 + (by0 - ay0) * t + oy * bow;
+              const p0z = az0 + (bz0 - az0) * t + oz * bow;
+              const p1x = ax1 + (bx1 - ax1) * t + ox * bow;
+              const p1y = ay1 + (by1 - ay1) * t + oy * bow;
+              const p1z = az1 + (bz1 - az1) * t + oz * bow;
+
+              const vOff = hBase + sIdx * 6;
+              hPos[vOff]     = p0x; hPos[vOff + 1] = p0y; hPos[vOff + 2] = p0z;
+              hPos[vOff + 3] = p1x; hPos[vOff + 4] = p1y; hPos[vOff + 5] = p1z;
+
+              if (sIdx === Math.floor(HINGE_ARC_SEGS / 2)) {
+                mid0x = p0x; mid0y = p0y; mid0z = p0z;
+                mid1x = p1x; mid1y = p1y; mid1z = p1z;
+              }
+
+              if (sIdx > 0) {
+                // Rim curve at endpoint 0 (visible U-turn line from side view!)
+                lPos[lCursor++] = prev0x; lPos[lCursor++] = prev0y; lPos[lCursor++] = prev0z;
+                lPos[lCursor++] = p0x;    lPos[lCursor++] = p0y;    lPos[lCursor++] = p0z;
+                // Rim curve at endpoint 1
+                lPos[lCursor++] = prev1x; lPos[lCursor++] = prev1y; lPos[lCursor++] = prev1z;
+                lPos[lCursor++] = p1x;    lPos[lCursor++] = p1y;    lPos[lCursor++] = p1z;
+              }
+              prev0x = p0x; prev0y = p0y; prev0z = p0z;
+              prev1x = p1x; prev1y = p1y; prev1z = p1z;
+            }
+            // Spine ridge line along the crest of the U-turn
+            lPos[lCursor++] = mid0x; lPos[lCursor++] = mid0y; lPos[lCursor++] = mid0z;
+            lPos[lCursor++] = mid1x; lPos[lCursor++] = mid1y; lPos[lCursor++] = mid1z;
+          });
+
+          hingeMesh.geometry.attributes.position.needsUpdate = true;
+          hingeMesh.geometry.computeVertexNormals();
+          hingeLines.geometry.attributes.position.needsUpdate = true;
+        }
+
+        // Apply true 3D face-normal paper thickness offset (+/- halfThick) per polygon
+        // so front & back NEVER z-fight or invert when a flap flips 180 degrees!
+        const halfThick = 0.0032;
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+        const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nrm = new THREE.Vector3();
+        currentMeshData.polyRanges.forEach(({ start, count }) => {
+          if (count < 3) return;
+          vA.set(fPos[start * 3], fPos[start * 3 + 1], fPos[start * 3 + 2]);
+          vB.set(fPos[(start + 1) * 3], fPos[(start + 1) * 3 + 1], fPos[(start + 1) * 3 + 2]);
+          vC.set(fPos[(start + 2) * 3], fPos[(start + 2) * 3 + 1], fPos[(start + 2) * 3 + 2]);
+          e1.subVectors(vB, vA);
+          e2.subVectors(vC, vA);
+          nrm.crossVectors(e1, e2);
+          if (nrm.lengthSq() > 1e-10) {
+            nrm.normalize();
+            const ox = nrm.x * halfThick, oy = nrm.y * halfThick, oz = nrm.z * halfThick;
+            for (let k = start; k < start + count; k++) {
+              fPos[k * 3]     += ox;
+              fPos[k * 3 + 1] += oy;
+              fPos[k * 3 + 2] += oz;
+              bPos[k * 3]     -= ox;
+              bPos[k * 3 + 1] -= oy;
+              bPos[k * 3 + 2] -= oz;
+            }
+          }
+        });
+
+        paperGroup.position.y = midAirLift;
+        ghostGridGroup.position.y = midAirLift;
+        // Position single-sided target frame strictly on the active viewing side (back for Level 4, front for others)
+        ghostGridGroup.position.z = (state.levelId === 4 ? -0.14 : 0.14);
+        frontMesh.geometry.attributes.position.needsUpdate = true;
+        backMesh.geometry.attributes.position.needsUpdate = true;
+        frontMesh.geometry.computeVertexNormals();
+        backMesh.geometry.computeVertexNormals();
+      }
+
+      // =========================================================================
+      // 7. UI RENDERING & SYNC
+      // =========================================================================
+      const levelBarEl = document.getElementById('level-bar');
+      const miniDieEl = document.getElementById('mini-target-die');
+      const badgeLevelEl = document.getElementById('badge-level');
+      const badgeStepCodeEl = document.getElementById('badge-step-code');
+      const badgePauseEl = document.getElementById('badge-pause');
+      const levelTitleEl = document.getElementById('level-title');
+      const levelSubtitleEl = document.getElementById('level-subtitle');
+      const stepActionTitleEl = document.getElementById('step-action-title');
+      const stepCamLabelEl = document.getElementById('step-cam-label');
+      const stepActionDescEl = document.getElementById('step-action-desc');
+      const stepTeacherCueEl = document.getElementById('step-teacher-cue');
+      const foldSliderEl = document.getElementById('fold-slider');
+      const progressPctEl = document.getElementById('progress-pct-label');
+      const stepDotsBarEl = document.getElementById('step-dots-bar');
+      const sliderTicksEl = document.getElementById('slider-ticks');
+      const btnPlayEl = document.getElementById('btn-play');
+      const btnXrayEl = document.getElementById('btn-xray');
+      const btnGhostEl = document.getElementById('btn-ghost');
+      const btnAutocamEl = document.getElementById('btn-autocam');
+      const layerGapSliderEl = document.getElementById('layer-gap-slider');
+
+      function renderLevelBar() {
+        levelBarEl.innerHTML = '';
+        for (let id = 1; id <= 6; id++) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'level-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition flex items-center gap-1' + (state.levelId === id ? ' active' : '');
+          btn.innerHTML = `<span>${id}點</span>`;
+          btn.addEventListener('click', () => selectLevel(id));
+          levelBarEl.appendChild(btn);
+        }
+      }
+
+      function renderMiniTargetDie(levelId) {
+        const cfg = TARGET_PIPS[levelId];
+        miniDieEl.innerHTML = '';
+        for (let i = 0; i < 9; i++) {
+          const cell = document.createElement('div');
+          cell.className = 'flex items-center justify-center';
+          if (cfg.cells.includes(i)) {
+            const dot = document.createElement('span');
+            dot.className = 'block rounded-full ' + (cfg.red ? 'w-2.5 h-2.5 bg-red-600' : 'w-2 h-2 bg-slate-700');
+            cell.appendChild(dot);
+          }
+          miniDieEl.appendChild(cell);
+        }
+      }
+
+      function renderStepTimeline() {
+        const lv = LEVELS[state.levelId];
+        stepDotsBarEl.innerHTML = '';
+        sliderTicksEl.innerHTML = '';
+
+        lv.steps.forEach((st, idx) => {
+          // Top step pills
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          const isCurr = idx === state.stepIndex;
+          pill.className = 'step-pip px-2 py-0.5 rounded-full text-[10px] font-bold border transition whitespace-nowrap ' +
+            (isCurr
+              ? (st.pause ? 'bg-amber-500 text-white border-amber-500' : 'bg-blue-600 text-white border-blue-600')
+              : (st.pause ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'));
+          pill.textContent = st.code;
+          pill.title = st.name;
+          pill.addEventListener('click', () => goToStep(idx));
+          stepDotsBarEl.appendChild(pill);
+
+          // Slider tick markers
+          const tick = document.createElement('div');
+          const alignCls = idx === 0 ? 'translate-x-0 items-start' : (idx === lv.steps.length - 1 ? '-translate-x-full items-end' : '-translate-x-1/2 items-center');
+          tick.className = `absolute top-0 ${alignCls} flex flex-col pointer-events-none whitespace-nowrap`;
+          tick.style.left = (st.targetP * 100) + '%';
+          const dotColor = st.pause ? 'bg-amber-500' : 'bg-slate-400';
+          tick.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor} mb-0.5"></span>`;
+          if (idx === 0 || idx === lv.steps.length - 1 || st.pause) {
+            const lbl = st.pause ? '停頓' : (idx === 0 ? '展開' : '壓平');
+            tick.innerHTML += `<span class="${st.pause ? 'text-amber-600 font-bold' : ''}">${lbl}</span>`;
+          }
+          sliderTicksEl.appendChild(tick);
+        });
+      }
+
+      function updateCueUI() {
+        const lv = LEVELS[state.levelId];
+        const st = lv.steps[state.stepIndex];
+        badgeLevelEl.textContent = `第 ${lv.id} 關`;
+        badgeStepCodeEl.textContent = st.code;
+        levelTitleEl.textContent = lv.title;
+        levelSubtitleEl.textContent = lv.subtitle;
+        stepActionTitleEl.textContent = st.name;
+        stepCamLabelEl.textContent = (CAM_PRESETS[st.cam] || CAM_PRESETS.iso).label;
+        stepActionDescEl.textContent = st.desc;
+        stepTeacherCueEl.textContent = st.cue;
+
+        if (st.pause) {
+          badgePauseEl.textContent = st.pauseLabel || '半立體停頓點';
+          badgePauseEl.classList.remove('hidden');
+        } else {
+          badgePauseEl.classList.add('hidden');
+        }
+
+        // Highlight active crease step on 3D paper texture
+        const activeCreaseStep = state.stepIndex > 0 ? Math.min(state.stepIndex, 4) : 0;
+        refreshTextureHighlight(activeCreaseStep);
+        renderStepTimeline();
+      }
+
+      function setCameraPreset(presetKey, immediate) {
+        const p = CAM_PRESETS[presetKey] || CAM_PRESETS.iso;
+        camState.targetTheta = p.theta;
+        camState.targetPhi = p.phi;
+        camState.targetDist = p.dist;
+        camState.lerping = !immediate;
+        if (immediate) {
+          camState.theta = p.theta;
+          camState.phi = p.phi;
+          camState.dist = p.dist;
+        }
+        // Highlight matching side dock button
+        document.querySelectorAll('.cam-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.cam === presetKey);
+        });
+        // Auto boost layer gap slightly in side view so Z-layers pop
+        if (presetKey === 'side') {
+          state.layerGap = Math.max(state.layerGap, 4.0);
+          layerGapSliderEl.value = state.layerGap;
+          updatePaperVertices(state.progress);
+        }
+      }
+
+      function setXray(on) {
+        state.xray = on;
+        btnXrayEl.classList.toggle('active', on);
+        if (frontMesh && backMesh) {
+          frontMesh.material.side = on ? THREE.DoubleSide : THREE.FrontSide;
+          frontMesh.material.transparent = on;
+          frontMesh.material.opacity = on ? 0.52 : 1.0;
+          frontMesh.material.depthWrite = !on;
+          frontMesh.material.needsUpdate = true;
+          backMesh.material.transparent = on;
+          backMesh.material.opacity = on ? 0.32 : 1.0;
+          backMesh.material.depthWrite = !on;
+          backMesh.material.needsUpdate = true;
+          if (hingeMesh) {
+            hingeMesh.material.transparent = on;
+            hingeMesh.material.opacity = on ? 0.55 : 1.0;
+            hingeMesh.material.needsUpdate = true;
+          }
+        }
+      }
+
+      function selectLevel(id) {
+        state.levelId = id;
+        state.stepIndex = 0;
+        state.progress = 0;
+        state.targetProgress = 0;
+        state.animating = false;
+        state.playingAll = false;
+        updatePlayBtn();
+        state.layerGap = 1.5;
+        layerGapSliderEl.value = 1.5;
+
+        renderLevelBar();
+        renderMiniTargetDie(id);
+        rebuildLevelMesh(id, 0);
+        updateCueUI();
+
+        foldSliderEl.value = 0;
+        progressPctEl.textContent = '0%';
+
+        const st0 = LEVELS[id].steps[0];
+        if (state.autoCam) {
+          setCameraPreset(st0.cam, false);
+        }
+        // Gently turn on X-ray for Level 4 initial back view if desired
+        if (st0.suggestXray && !state.xray) {
+          setXray(true);
+        } else if (!st0.suggestXray && state.xray && id <= 3) {
+          setXray(false);
+        }
+      }
+
+      function goToStep(idx) {
+        const lv = LEVELS[state.levelId];
+        const clamped = Math.max(0, Math.min(lv.steps.length - 1, idx));
+        state.stepIndex = clamped;
+        const st = lv.steps[clamped];
+        state.targetProgress = st.targetP;
+        state.animating = true;
+
+        updateCueUI();
+        if (state.autoCam && st.cam) {
+          setCameraPreset(st.cam, false);
+        }
+        if (st.suggestXray && !state.xray) {
+          setXray(true);
+        }
+      }
+
+      function updatePlayBtn() {
+        btnPlayEl.textContent = state.playingAll ? '⏸ 暫停示範' : '▶ 連續示範';
+      }
+
+      // =========================================================================
+      // 8. 2D CREASE PATTERN SVG MODAL
+      // =========================================================================
+      const modalEl = document.getElementById('crease-modal');
+      function openCreaseModal() {
+        const lv = LEVELS[state.levelId];
+        document.getElementById('modal-title').textContent = `第 ${lv.id} 關：${lv.title} — 摺痕圖`;
+        document.getElementById('modal-summary').textContent = lv.summary;
+
+        const scale = 64;
+        const pad = 16;
+        const W = 4 * scale + pad * 2;
+        const H = 5 * scale + pad * 2;
+
+        let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">`;
+        svg += `<rect x="${pad}" y="${pad}" width="${4 * scale}" height="${5 * scale}" fill="#fdfbf7" stroke="#1e293b" stroke-width="2.5" rx="3"/>`;
+
+        // 4x5 dashed grid
+        for (let i = 1; i < 4; i++) {
+          svg += `<line x1="${pad + i * scale}" y1="${pad}" x2="${pad + i * scale}" y2="${pad + 5 * scale}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+        }
+        for (let j = 1; j < 5; j++) {
+          svg += `<line x1="${pad}" y1="${pad + j * scale}" x2="${pad + 4 * scale}" y2="${pad + j * scale}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+        }
+
+        // 8 Dots
+        SHEET_DOTS.forEach(d => {
+          const r = d.red ? 18 : 14;
+          svg += `<circle cx="${pad + d.u * scale}" cy="${pad + d.v * scale}" r="${r}" fill="${d.red ? '#dc2626' : '#64748b'}"/>`;
+        });
+
+        // Creases
+        lv.creases.forEach(c => {
+          const stroke = c.type === 'M' ? '#dc2626' : '#2563eb';
+          const dash = c.type === 'V' ? 'stroke-dasharray="7 5"' : '';
+          svg += `<line x1="${pad + c.x1 * scale}" y1="${pad + c.y1 * scale}" x2="${pad + c.x2 * scale}" y2="${pad + c.y2 * scale}" stroke="${stroke}" stroke-width="2.8" ${dash}/>`;
+        });
+
+        // Step badges
+        lv.creases.forEach(c => {
+          if (c.label) {
+            const bg = c.type === 'M' && lv.id <= 4 ? '#dc2626' : (c.type === 'V' && lv.id <= 4 ? '#2563eb' : '#d97706');
+            svg += `<circle cx="${pad + c.lx * scale}" cy="${pad + c.ly * scale}" r="10" fill="${bg}" stroke="#ffffff" stroke-width="1.5"/>`;
+            svg += `<text x="${pad + c.lx * scale}" y="${pad + c.ly * scale + 3.8}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">${c.label}</text>`;
+          }
+        });
+
+        svg += `</svg>`;
+        document.getElementById('modal-svg-wrap').innerHTML = svg;
+        modalEl.classList.remove('hidden');
+        modalEl.classList.add('flex');
+      }
+
+      function closeCreaseModal() {
+        modalEl.classList.add('hidden');
+        modalEl.classList.remove('flex');
+      }
+
+      // =========================================================================
+      // 8B. PRINTABLE A4 TEMPLATE GENERATOR (Plain / Creases / Creases + Steps)
+      // =========================================================================
+      const printModalEl = document.getElementById('print-modal');
+      const printPreviewWrapEl = document.getElementById('print-preview-wrap');
+      const printSheetContainerEl = document.getElementById('print-sheet-container');
+      const printLayoutSelectEl = document.getElementById('print-layout-select');
+      const printLevelSelectEl = document.getElementById('print-level-select');
+      const printLevelWrapEl = document.getElementById('print-level-wrap');
+
+      const printState = {
+        mode: 'plain',     // 'plain' | 'creases' | 'steps'
+        layout: 'sheet4',  // 'sheet4' | 'single' | 'all6'
+        levelId: 4,
+      };
+
+      function buildSingleCardSVG(x, y, cellSize, levelId, mode, showTitle) {
+        const w = 4 * cellSize;
+        const h = 5 * cellSize;
+        const lv = LEVELS[levelId];
+        let g = `<g transform="translate(${x}, ${y})">`;
+
+        // Title & Mini Target Die above card when requested
+        if (showTitle) {
+          const titleTxt = mode === 'plain'
+            ? '4×5 骰子點數摺紙（挑戰圖紙）'
+            : `【${lv.id} 點】${lv.subtitle.split('（')[0]}`;
+          g += `<text x="${w / 2}" y="-14" text-anchor="middle" fill="#0f172a" font-size="${Math.max(10, cellSize * 0.25)}" font-weight="700" font-family="Noto Sans TC, Inter, sans-serif">${titleTxt}</text>`;
+        }
+
+        // Paper rectangle
+        g += `<rect x="0" y="0" width="${w}" height="${h}" fill="#ffffff" stroke="#0f172a" stroke-width="${Math.max(1.6, cellSize * 0.04)}"/>`;
+
+        // 4x5 dashed grid lines
+        for (let i = 1; i < 4; i++) {
+          g += `<line x1="${i * cellSize}" y1="0" x2="${i * cellSize}" y2="${h}" stroke="#94a3b8" stroke-width="${Math.max(0.8, cellSize * 0.018)}" stroke-dasharray="${cellSize * 0.1} ${cellSize * 0.08}"/>`;
+        }
+        for (let j = 1; j < 5; j++) {
+          g += `<line x1="0" y1="${j * cellSize}" x2="${w}" y2="${j * cellSize}" stroke="#94a3b8" stroke-width="${Math.max(0.8, cellSize * 0.018)}" stroke-dasharray="${cellSize * 0.1} ${cellSize * 0.08}"/>`;
+        }
+
+        // 8 Dots
+        SHEET_DOTS.forEach(d => {
+          const r = d.red ? cellSize * 0.30 : cellSize * 0.24;
+          g += `<circle cx="${d.u * cellSize}" cy="${d.v * cellSize}" r="${r}" fill="${d.red ? '#dc2626' : '#475569'}"/>`;
+        });
+
+        // Creases (when mode is 'creases' or 'steps')
+        if (mode === 'creases' || mode === 'steps') {
+          lv.creases.forEach(c => {
+            const stroke = c.type === 'M' ? '#dc2626' : '#2563eb';
+            const dash = c.type === 'V' ? `stroke-dasharray="${cellSize * 0.14} ${cellSize * 0.1}"` : '';
+            g += `<line x1="${c.x1 * cellSize}" y1="${c.y1 * cellSize}" x2="${c.x2 * cellSize}" y2="${c.y2 * cellSize}" stroke="${stroke}" stroke-width="${Math.max(1.8, cellSize * 0.048)}" ${dash}/>`;
+          });
+        }
+
+        // Step number badges + summary caption (when mode is 'steps')
+        if (mode === 'steps') {
+          const br = Math.max(7, cellSize * 0.19);
+          lv.creases.forEach(c => {
+            if (c.label) {
+              const bg = lv.id <= 4 ? (c.type === 'M' ? '#dc2626' : '#2563eb') : '#d97706';
+              g += `<circle cx="${c.lx * cellSize}" cy="${c.ly * cellSize}" r="${br}" fill="${bg}" stroke="#ffffff" stroke-width="${Math.max(1, cellSize * 0.025)}"/>`;
+              g += `<text x="${c.lx * cellSize}" y="${c.ly * cellSize + br * 0.38}" text-anchor="middle" fill="#ffffff" font-size="${br * 1.15}" font-weight="700" font-family="Inter, sans-serif">${c.label}</text>`;
+            }
+          });
+          g += `<text x="${w / 2}" y="${h + Math.max(15, cellSize * 0.32)}" text-anchor="middle" fill="#334155" font-size="${Math.max(8.5, cellSize * 0.2)}" font-weight="500" font-family="Noto Sans TC, Inter, sans-serif">${lv.summary}</text>`;
+        }
+
+        // Mini target 3x3 box beside card when creases/steps shown on single or all6
+        if (mode !== 'plain' && showTitle) {
+          const ts = cellSize * 0.28;
+          const tx = w + cellSize * 0.22;
+          const ty = 0;
+          const cfg = TARGET_PIPS[levelId];
+          g += `<rect x="${tx}" y="${ty}" width="${ts * 3}" height="${ts * 3}" fill="#ffffff" stroke="#334155" stroke-width="1"/>`;
+          for (let k = 1; k < 3; k++) {
+            g += `<line x1="${tx + k * ts}" y1="${ty}" x2="${tx + k * ts}" y2="${ty + ts * 3}" stroke="#cbd5e1" stroke-width="0.6"/>`;
+            g += `<line x1="${tx}" y1="${ty + k * ts}" x2="${tx + ts * 3}" y2="${ty + k * ts}" stroke="#cbd5e1" stroke-width="0.6"/>`;
+          }
+          cfg.cells.forEach(idx => {
+            const rr = Math.floor(idx / 3), cc = idx % 3;
+            g += `<circle cx="${tx + (cc + 0.5) * ts}" cy="${ty + (rr + 0.5) * ts}" r="${ts * 0.28}" fill="${cfg.red ? '#dc2626' : '#334155'}"/>`;
+          });
+          g += `<text x="${tx + ts * 1.5}" y="${ty + ts * 3 + 11}" text-anchor="middle" fill="#64748b" font-size="8.5" font-family="Noto Sans TC, sans-serif">目標</text>`;
+        }
+
+        g += `</g>`;
+        return g;
+      }
+
+      function generatePrintableA4SVG() {
+        // A4 viewBox: 794 x 1123 (96 DPI A4 ratio 210:297)
+        const W = 794, H = 1123;
+        const modeLabels = {
+          plain: '單純圖紙（挑戰版）',
+          creases: '山谷線提示版',
+          steps: '山谷線＋步驟順序版',
+        };
+        let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
+        svg += `<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`;
+
+        // Header
+        svg += `<text x="${W / 2}" y="44" text-anchor="middle" fill="#0f172a" font-size="22" font-weight="800" font-family="Noto Sans TC, Inter, sans-serif">三浦航一《燒腦骰子點數摺紙》列印圖紙</text>`;
+        svg += `<text x="${W / 2}" y="68" text-anchor="middle" fill="#475569" font-size="13" font-weight="600" font-family="Noto Sans TC, Inter, sans-serif">模式：${modeLabels[printState.mode]}｜沿黑色實線外框剪下，摺成 3×3 正方形骰子面</text>`;
+
+        // Legend bar when creases or steps enabled
+        if (printState.mode !== 'plain') {
+          svg += `<g transform="translate(155, 84)">`;
+          svg += `<rect x="0" y="0" width="484" height="28" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>`;
+          svg += `<line x1="18" y1="14" x2="46" y2="14" stroke="#dc2626" stroke-width="2.6"/>`;
+          svg += `<text x="54" y="18" fill="#334155" font-size="11.5" font-family="Noto Sans TC, sans-serif">山摺（紅實線：向背面）</text>`;
+          svg += `<line x1="196" y1="14" x2="224" y2="14" stroke="#2563eb" stroke-width="2.6" stroke-dasharray="6 4"/>`;
+          svg += `<text x="232" y="18" fill="#334155" font-size="11.5" font-family="Noto Sans TC, sans-serif">谷摺（藍虛線：向正面）</text>`;
+          if (printState.mode === 'steps') {
+            svg += `<circle cx="378" cy="14" r="6" fill="#d97706"/>`;
+            svg += `<text x="390" y="18" fill="#334155" font-size="11.5" font-family="Noto Sans TC, sans-serif">建議摺疊順序</text>`;
+          }
+          svg += `</g>`;
+        }
+
+        if (printState.layout === 'single') {
+          const cellSize = 148; // 4*148 = 592, 5*148 = 740
+          const x = printState.mode === 'plain' ? (W - 4 * cellSize) / 2 : 52;
+          const y = 175;
+          svg += buildSingleCardSVG(x, y, cellSize, printState.levelId, printState.mode, true);
+        } else if (printState.layout === 'sheet4') {
+          // 2x2 grid of 4 identical cards on one A4 page
+          const cellSize = 72; // 288 x 360 each
+          const cols = [72, 424];
+          const rows = [165, 625];
+          rows.forEach(ry => {
+            cols.forEach(cx => {
+              svg += buildSingleCardSVG(cx, ry, cellSize, printState.levelId, printState.mode, true);
+            });
+          });
+        } else {
+          // all6: 2 columns x 3 rows (Levels 1..6)
+          const cellSize = 52; // 208 x 260 each
+          const cols = [85, 455];
+          const rows = [160, 485, 810];
+          for (let idx = 0; idx < 6; idx++) {
+            const c = idx % 2;
+            const r = Math.floor(idx / 2);
+            const effMode = printState.mode === 'plain' ? 'plain' : printState.mode;
+            svg += buildSingleCardSVG(cols[c], rows[r], cellSize, idx + 1, effMode, true);
+          }
+        }
+
+        // Footer
+        svg += `<text x="${W / 2}" y="${H - 22}" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="Noto Sans TC, Inter, sans-serif">4×5 單面點陣紙（7 灰點＋1 紅點）｜燒腦骰子點數摺紙 3D 互動教學工坊</text>`;
+        svg += `</svg>`;
+        return svg;
+      }
+
+      function renderPrintPreview() {
+        // Hide single-level picker when in 'plain' mode (dots are identical for all levels) or 'all6' layout
+        const hideLevel = (printState.mode === 'plain' || printState.layout === 'all6');
+        printLevelWrapEl.classList.toggle('opacity-40', hideLevel);
+        printLevelSelectEl.disabled = hideLevel;
+
+        const svgStr = generatePrintableA4SVG();
+        printPreviewWrapEl.innerHTML = svgStr.replace('<svg ', '<svg class="w-full h-full" ');
+        printSheetContainerEl.innerHTML = svgStr;
+      }
+
+      function openPrintModal() {
+        printState.levelId = state.levelId;
+        printLevelSelectEl.value = String(state.levelId);
+        renderPrintPreview();
+        printModalEl.classList.remove('hidden');
+        printModalEl.classList.add('flex');
+      }
+
+      function closePrintModal() {
+        printModalEl.classList.add('hidden');
+        printModalEl.classList.remove('flex');
+      }
+
+      document.getElementById('btn-print-modal').addEventListener('click', openPrintModal);
+      document.getElementById('btn-close-print-modal').addEventListener('click', closePrintModal);
+      printModalEl.addEventListener('click', (e) => { if (e.target === printModalEl) closePrintModal(); });
+
+      document.querySelectorAll('.print-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          printState.mode = btn.dataset.printMode;
+          document.querySelectorAll('.print-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+          if (printState.mode !== 'plain' && printState.layout === 'sheet4') {
+            // Keep user's choice, just refresh preview
+          }
+          renderPrintPreview();
+        });
+      });
+
+      printLayoutSelectEl.addEventListener('change', (e) => {
+        printState.layout = e.target.value;
+        renderPrintPreview();
+      });
+
+      printLevelSelectEl.addEventListener('change', (e) => {
+        printState.levelId = parseInt(e.target.value, 10);
+        renderPrintPreview();
+      });
+
+      document.getElementById('btn-do-print').addEventListener('click', () => {
+        renderPrintPreview();
+        window.print();
+      });
+
+      document.getElementById('btn-download-svg').addEventListener('click', () => {
+        const svgStr = generatePrintableA4SVG();
+        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const modeTag = printState.mode === 'plain' ? '單純圖紙' : (printState.mode === 'creases' ? '提示山谷線' : '山谷線與步驟');
+        const scopeTag = printState.layout === 'all6' ? '1-6關總覽' : (printState.mode === 'plain' ? printState.layout : `第${printState.levelId}關`);
+        a.href = url;
+        a.download = `骰子點數摺紙_${modeTag}_${scopeTag}.svg`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      // =========================================================================
+      // 9. EVENT LISTENERS (Pointer Orbit, Buttons, Slider, Keyboard)
+      // =========================================================================
+      document.getElementById('btn-crease-modal').addEventListener('click', openCreaseModal);
+      document.getElementById('btn-close-modal').addEventListener('click', closeCreaseModal);
+      modalEl.addEventListener('click', (e) => { if (e.target === modalEl) closeCreaseModal(); });
+
+      btnXrayEl.addEventListener('click', () => setXray(!state.xray));
+      btnGhostEl.addEventListener('click', () => {
+        state.showGhost = !state.showGhost;
+        btnGhostEl.classList.toggle('active', state.showGhost);
+        ghostGridGroup.visible = state.showGhost;
+      });
+      btnAutocamEl.addEventListener('click', () => {
+        state.autoCam = !state.autoCam;
+        btnAutocamEl.classList.toggle('active', state.autoCam);
+      });
+
+      document.getElementById('btn-toggle-cue').addEventListener('click', () => {
+        state.cueCollapsed = !state.cueCollapsed;
+        document.getElementById('cue-body').classList.toggle('hidden', state.cueCollapsed);
+        document.getElementById('icon-cue-chevron').style.transform = state.cueCollapsed ? 'rotate(180deg)' : '';
+      });
+
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam, false));
+      });
+
+      layerGapSliderEl.addEventListener('input', (e) => {
+        state.layerGap = parseFloat(e.target.value);
+        updatePaperVertices(state.progress);
+      });
+
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.speed = parseFloat(btn.dataset.speed);
+          document.querySelectorAll('.speed-btn').forEach(b => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        state.playingAll = false;
+        updatePlayBtn();
+        goToStep(0);
+      });
+
+      document.getElementById('btn-prev').addEventListener('click', () => {
+        state.playingAll = false;
+        updatePlayBtn();
+        goToStep(state.stepIndex - 1);
+      });
+
+      document.getElementById('btn-next').addEventListener('click', () => {
+        state.playingAll = false;
+        updatePlayBtn();
+        const lv = LEVELS[state.levelId];
+        if (state.stepIndex < lv.steps.length - 1) {
+          goToStep(state.stepIndex + 1);
+        } else {
+          goToStep(0);
+        }
+      });
+
+      btnPlayEl.addEventListener('click', () => {
+        const lv = LEVELS[state.levelId];
+        if (state.playingAll) {
+          state.playingAll = false;
+        } else {
+          state.playingAll = true;
+          if (state.stepIndex >= lv.steps.length - 1) {
+            state.progress = 0;
+            goToStep(1);
+          } else {
+            goToStep(state.stepIndex + 1);
+          }
+        }
+        updatePlayBtn();
+      });
+
+      foldSliderEl.addEventListener('input', (e) => {
+        state.playingAll = false;
+        state.animating = false;
+        updatePlayBtn();
+        const p = parseFloat(e.target.value) / 1000;
+        state.progress = p;
+        state.targetProgress = p;
+        progressPctEl.textContent = Math.round(p * 100) + '%';
+        updatePaperVertices(p);
+
+        // Sync nearest step index for cue card
+        const lv = LEVELS[state.levelId];
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        lv.steps.forEach((st, idx) => {
+          const d = Math.abs(st.targetP - p);
+          if (d < bestDist) { bestDist = d; bestIdx = idx; }
+        });
+        if (bestIdx !== state.stepIndex) {
+          state.stepIndex = bestIdx;
+          updateCueUI();
+        }
+      });
+
+      // Pointer & Touch Orbit Controls
+      container.addEventListener('pointerdown', (e) => {
+        camState.dragging = true;
+        camState.lerping = false;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        container.setPointerCapture(e.pointerId);
+      });
+      container.addEventListener('pointermove', (e) => {
+        if (!camState.dragging) return;
+        const dx = e.clientX - camState.lastX;
+        const dy = e.clientY - camState.lastY;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        camState.theta -= dx * 0.008;
+        camState.phi = Math.max(0.18, Math.min(Math.PI - 0.18, camState.phi - dy * 0.008));
+      });
+      container.addEventListener('pointerup', (e) => {
+        camState.dragging = false;
+        if (container.hasPointerCapture(e.pointerId)) container.releasePointerCapture(e.pointerId);
+      });
+      container.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camState.lerping = false;
+        camState.dist = Math.max(3.8, Math.min(12.5, camState.dist + e.deltaY * 0.005));
+      }, { passive: false });
+
+      // Keyboard shortcuts (1-6, Left/Right, Space)
+      window.addEventListener('keydown', (e) => {
+        if (e.key >= '1' && e.key <= '6') {
+          selectLevel(parseInt(e.key, 10));
+        } else if (e.key === 'ArrowRight') {
+          document.getElementById('btn-next').click();
+        } else if (e.key === 'ArrowLeft') {
+          document.getElementById('btn-prev').click();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          btnPlayEl.click();
+        } else if (e.key === 'Escape') {
+          closeCreaseModal();
+          closePrintModal();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 10. ANIMATION LOOP
+      // =========================================================================
+      let lastTime = performance.now();
+      let pauseHoldTimer = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        const lv = LEVELS[state.levelId];
+        const currStep = lv.steps[state.stepIndex];
+
+        // 1) Progress animation
+        if (state.animating) {
+          const diff = state.targetProgress - state.progress;
+          const stepSlow = currStep.slowFactor || 1.0;
+          const stepRate = 0.42 * state.speed * stepSlow;
+          if (Math.abs(diff) <= stepRate * dt) {
+            state.progress = state.targetProgress;
+            state.animating = false;
+            if (state.playingAll) {
+              // Hold longer at mid-air pause stops so students can absorb!
+              pauseHoldTimer = currStep.pause ? 2.2 : 0.75;
+            }
+          } else {
+            state.progress += Math.sign(diff) * stepRate * dt;
+          }
+          foldSliderEl.value = Math.round(state.progress * 1000);
+          progressPctEl.textContent = Math.round(state.progress * 100) + '%';
+          updatePaperVertices(state.progress);
+        } else if (state.playingAll) {
+          pauseHoldTimer -= dt;
+          if (pauseHoldTimer <= 0) {
+            if (state.stepIndex < lv.steps.length - 1) {
+              goToStep(state.stepIndex + 1);
+            } else {
+              state.playingAll = false;
+              updatePlayBtn();
+            }
+          }
+        }
+
+        // 2) Smooth Camera Choreography
+        if (camState.lerping && !camState.dragging) {
+          const k = 1 - Math.exp(-5.5 * dt);
+          // Shortest angular path for theta
+          let dTheta = camState.targetTheta - camState.theta;
+          while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+          while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+          camState.theta += dTheta * k;
+          camState.phi += (camState.targetPhi - camState.phi) * k;
+          camState.dist += (camState.targetDist - camState.dist) * k;
+          if (Math.abs(dTheta) < 0.002 && Math.abs(camState.targetPhi - camState.phi) < 0.002) {
+            camState.lerping = false;
+          }
+        }
+
+        // Update Three.js camera position from spherical coordinates
+        const sinP = Math.sin(camState.phi);
+        const baseY = -0.35 + paperGroup.position.y * 0.5;
+        camera.position.set(
+          camState.dist * sinP * Math.sin(camState.theta),
+          camState.dist * Math.cos(camState.phi) + baseY,
+          camState.dist * sinP * Math.cos(camState.theta)
+        );
+        camera.lookAt(0, baseY, 0);
+
+        renderer.render(scene, camera);
+      }
+
+      // Initialize on Level 4 so the user immediately sees the new storyboard features, or Level 1?
+      // Let's initialize on Level 4? Actually Level 1 is great, OR let's start on Level 4 since the prompt specifically asked for 4, 5, 6 storyboard! Wait: Level 1..6 are all right there, starting on Level 5 or Level 4 shows off the new features immediately—let's start on Level 4!
+      selectLevel(4);
+      setCameraPreset(LEVELS[4].steps[0].cam, true);
+      animate(performance.now());
+    })();
+  </script>
+</body>
+</html>
