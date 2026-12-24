@@ -90,6 +90,8 @@
       0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
       50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
     }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .pause-badge {
       animation: pulseRing 2s infinite;
     }
@@ -131,24 +133,29 @@
   <div id="canvas-container" aria-label="3D 摺紙互動畫布"></div>
 
   <!-- Top Navigation & Level Bar -->
-  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 pointer-events-none flex flex-wrap items-center justify-between gap-2">
-    <!-- Brand + Levels -->
-    <div class="glass-panel pointer-events-auto rounded-2xl px-3 py-2 flex flex-wrap items-center gap-2 max-w-full">
-      <div class="flex items-center gap-2 pr-2 border-r border-slate-200/80">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center font-black text-sm shadow-sm">
+  <header class="fixed top-2 left-2 right-2 md:top-2.5 md:left-2.5 md:right-2.5 z-20 pointer-events-none flex flex-col md:flex-row md:items-center md:justify-between gap-1.5 md:gap-2">
+    <!-- Brand + Levels + Mobile Drawer Triggers -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-2.5 py-1.5 md:px-3 md:py-2 flex items-center justify-between md:justify-start gap-1.5 md:gap-2 max-w-full">
+      <div class="flex items-center gap-1.5 md:gap-2 md:pr-2 md:border-r border-slate-200/80 flex-shrink-0">
+        <div class="w-7 h-7 md:w-8 md:h-8 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center font-black text-xs md:text-sm shadow-sm">
           骰
         </div>
-        <div class="leading-tight">
-          <h1 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight">燒腦骰子點數摺紙</h1>
-          <p class="text-[11px] text-slate-500 hidden sm:block">三浦航一 4×5 單面點陣紙・3D 分步教學</p>
+        <div class="leading-tight hidden sm:block">
+          <h1 class="text-sm md:text-base font-bold text-slate-900 tracking-tight">燒腦骰子點數摺紙</h1>
+          <p class="text-[11px] text-slate-500 hidden md:block">三浦航一 4×5 單面點陣紙・3D 分步教學</p>
         </div>
       </div>
-      <!-- 1~6 Level Buttons -->
-      <div id="level-bar" class="flex items-center gap-1" role="tablist" aria-label="選擇骰子點數關卡"></div>
+      <!-- 1~6 Level Buttons (single scrollable line on mobile) -->
+      <div id="level-bar" class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5" role="tablist" aria-label="選擇骰子點數關卡"></div>
+      <!-- Mobile-only compact buttons to toggle Cue & Tools without blocking 3D view -->
+      <div class="flex md:hidden items-center gap-1 flex-shrink-0 pl-1 border-l border-slate-200/80">
+        <button id="btn-mobile-cue" type="button" class="px-2 py-1 rounded-xl text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 transition" title="展開/收合講解提示">提示</button>
+        <button id="btn-mobile-tools" type="button" class="px-2 py-1 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 transition" title="展開/收合工具列">工具</button>
+      </div>
     </div>
 
-    <!-- Right Quick Toggles -->
-    <div class="glass-panel pointer-events-auto rounded-2xl px-2 py-1.5 flex items-center gap-1.5 flex-wrap">
+    <!-- Right Quick Toggles (inline on desktop, collapsible popover on mobile) -->
+    <div id="tools-drawer" class="hidden md:flex glass-panel pointer-events-auto rounded-2xl px-2 py-1.5 items-center gap-1.5 flex-wrap self-end md:self-auto">
       <button id="btn-crease-modal" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition">
         <svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
         <span>摺痕圖</span>
@@ -163,17 +170,17 @@
       </button>
       <button id="btn-ghost" type="button" class="toggle-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition" title="切換單面 3×3 外框定位參考（預設關閉避免干擾觀察）">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 2"/><path d="M9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" stroke-dasharray="2 2"/></svg>
-        <span class="hidden md:inline">3×3 目標框</span>
+        <span>3×3 目標框</span>
       </button>
-      <button id="btn-autocam" type="button" class="toggle-btn active px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition" title="依分鏡表自動切換鏡頭">
+      <button id="btn-autocam" type="button" class="toggle-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 flex items-center gap-1.5 transition" title="依分鏡表自動切換鏡頭">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M4 6h9a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/></svg>
-        <span class="hidden sm:inline">自動鏡頭</span>
+        <span>自動鏡頭</span>
       </button>
     </div>
   </header>
 
-  <!-- Left Floating Teaching Cue Card -->
-  <aside id="cue-panel" class="fixed top-[72px] sm:top-[76px] left-2.5 z-10 w-[min(320px,calc(100vw-20px))] pointer-events-auto">
+  <!-- Left Floating Teaching Cue Card (collapsed by default on mobile so 3D view stays 100% open) -->
+  <aside id="cue-panel" class="hidden md:block fixed top-[60px] md:top-[76px] left-2 md:left-2.5 z-20 w-[min(320px,calc(100vw-16px))] pointer-events-auto">
     <div class="glass-panel rounded-2xl p-3 sm:p-3.5 transition-all">
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2.5">
@@ -219,9 +226,13 @@
     </div>
   </aside>
 
-  <!-- Right Floating Camera Controls -->
-  <aside class="fixed right-2.5 top-1/2 -translate-y-1/2 z-10 flex flex-col gap-1.5 pointer-events-auto">
-    <div class="glass-panel rounded-2xl p-1.5 flex flex-col gap-1">
+  <!-- Right Floating Camera Controls (collapsible FAB on mobile so it never blocks 3D view) -->
+  <aside class="fixed right-2 md:right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
+    <button id="btn-mobile-cam" type="button" class="md:hidden glass-panel px-2.5 py-2 rounded-2xl text-[11px] font-bold text-slate-700 flex items-center gap-1 shadow-md">
+      <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M4 6h9a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/></svg>
+      <span>視角</span>
+    </button>
+    <div id="cam-dock" class="hidden md:flex glass-panel rounded-2xl p-1.5 flex-col gap-1">
       <button data-cam="iso" type="button" class="cam-btn active px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">3D 斜視</button>
       <button data-cam="front" type="button" class="cam-btn px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">看正面</button>
       <button data-cam="back" type="button" class="cam-btn px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">看背面</button>
@@ -234,8 +245,8 @@
   </aside>
 
   <!-- Bottom Playback & Timeline Bar -->
-  <footer class="fixed bottom-2.5 left-2.5 right-2.5 z-20 pointer-events-none flex justify-center">
-    <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2.5 w-full max-w-3xl">
+  <footer class="fixed bottom-2 left-2 right-2 md:bottom-2.5 md:left-2.5 md:right-2.5 z-20 pointer-events-none flex justify-center">
+    <div class="glass-panel pointer-events-auto rounded-2xl px-2.5 py-2 md:px-3.5 md:py-2.5 w-full max-w-3xl">
       <!-- Step Milestones / Timeline Ticks -->
       <div class="flex items-center justify-between gap-2 mb-1">
         <div class="flex items-center gap-2">
@@ -252,19 +263,19 @@
       </div>
 
       <!-- Action Buttons + Speed Control -->
-      <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5 pt-2 border-t border-slate-200/80">
+      <div class="flex flex-wrap items-center justify-between gap-1.5 md:gap-2 mt-1 md:mt-1.5 pt-1.5 md:pt-2 border-t border-slate-200/80">
         <!-- Main Step Buttons -->
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <button id="btn-reset" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+        <div class="flex items-center gap-1 md:gap-1.5 flex-wrap">
+          <button id="btn-reset" type="button" class="px-2 md:px-2.5 py-1.5 rounded-xl text-[11px] md:text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
             重設展開
           </button>
-          <button id="btn-prev" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">
+          <button id="btn-prev" type="button" class="px-2.5 md:px-3 py-1.5 rounded-xl text-[11px] md:text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition">
             ◀ 上一步
           </button>
-          <button id="btn-next" type="button" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/30 transition">
+          <button id="btn-next" type="button" class="px-3 md:px-4 py-1.5 rounded-xl text-[11px] md:text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/30 transition">
             摺這一步 ▶
           </button>
-          <button id="btn-play" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 transition">
+          <button id="btn-play" type="button" class="px-2 md:px-3 py-1.5 rounded-xl text-[11px] md:text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 transition">
             ▶ 連續示範
           </button>
         </div>
@@ -272,10 +283,10 @@
         <!-- Slow-motion Speed Selector + Hint -->
         <div class="flex items-center gap-2">
           <div class="flex items-center bg-slate-100 rounded-xl p-0.5 border border-slate-200/80" role="group" aria-label="慢動作速度切換">
-            <span class="text-[10px] font-bold text-slate-500 px-1.5">速度</span>
-            <button data-speed="0.3" type="button" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">0.3×</button>
-            <button data-speed="0.5" type="button" class="speed-btn active px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">0.5×</button>
-            <button data-speed="1" type="button" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">1×</button>
+            <span class="text-[10px] font-bold text-slate-500 px-1 hidden sm:inline">速度</span>
+            <button data-speed="0.3" type="button" class="speed-btn px-1.5 md:px-2 py-0.5 md:py-1 rounded-lg text-[10px] md:text-[11px] font-bold text-slate-600 transition">0.3×</button>
+            <button data-speed="0.5" type="button" class="speed-btn active px-1.5 md:px-2 py-0.5 md:py-1 rounded-lg text-[10px] md:text-[11px] font-bold text-slate-600 transition">0.5×</button>
+            <button data-speed="1" type="button" class="speed-btn px-1.5 md:px-2 py-0.5 md:py-1 rounded-lg text-[10px] md:text-[11px] font-bold text-slate-600 transition">1×</button>
           </div>
           <span class="hidden md:inline text-[11px] text-slate-400">拖曳旋轉・滾輪縮放・鍵盤 1–6</span>
         </div>
@@ -567,23 +578,31 @@
           mode: 'pleat6',
           targetCenter: { u: 1.5, v: 1.5 },
           creases: [
+            // 100% Maekawa-verified (|M-V|=2 at ALL 10 interior vertices) & 1-to-1 synced with 17-polygon 3D mesh
             { x1: 1, y1: 0, x2: 1, y2: 2, type: 'M', step: 1 },
             { x1: 1.5, y1: 0, x2: 1.5, y2: 1.5, type: 'V', step: 1, label: '1', lx: 1.25, ly: 0.5 },
-            { x1: 0, y1: 1.5, x2: 1.5, y2: 1.5, type: 'V', step: 2 },
+            { x1: 0, y1: 1.5, x2: 1, y2: 1.5, type: 'V', step: 2 },
+            { x1: 1, y1: 1.5, x2: 1.5, y2: 1.5, type: 'M', step: 2 },
             { x1: 0, y1: 2, x2: 1, y2: 2, type: 'M', step: 2, label: '2', lx: 0.45, ly: 1.75 },
-            { x1: 0, y1: 3.5, x2: 1.5, y2: 3.5, type: 'V', step: 2 },
+            { x1: 0, y1: 3.5, x2: 2, y2: 3.5, type: 'V', step: 2 },
             { x1: 0, y1: 4, x2: 1.5, y2: 4, type: 'M', step: 2, label: '2', lx: 0.45, ly: 3.75 },
+            { x1: 1.5, y1: 4, x2: 1.5, y2: 5, type: 'M', step: 2 },
             { x1: 2.5, y1: 2.5, x2: 4, y2: 2.5, type: 'V', step: 3 },
             { x1: 2, y1: 3, x2: 4, y2: 3, type: 'M', step: 3, label: '3', lx: 3.5, ly: 2.75 },
             { x1: 2.5, y1: 4, x2: 4, y2: 4, type: 'M', step: 3, label: '3', lx: 3.5, ly: 4.0 },
             { x1: 2, y1: 3, x2: 2, y2: 3.5, type: 'M', step: 3 },
-            { x1: 2.5, y1: 2.5, x2: 2.5, y2: 4, type: 'V', step: 3 },
+            { x1: 2.5, y1: 2.5, x2: 2.5, y2: 3, type: 'M', step: 3 },
+            { x1: 2.5, y1: 3, x2: 2.5, y2: 4, type: 'V', step: 3 },
+            { x1: 1, y1: 2, x2: 1.5, y2: 1.5, type: 'V', step: 4 },
             { x1: 1, y1: 2, x2: 2, y2: 3, type: 'M', step: 4, label: '4', lx: 1.75, ly: 2.25 },
             { x1: 1.5, y1: 1.5, x2: 2.5, y2: 2.5, type: 'V', step: 4 },
+            { x1: 2, y1: 3, x2: 2.5, y2: 2.5, type: 'V', step: 4 },
             { x1: 1.5, y1: 4, x2: 2, y2: 3.5, type: 'M', step: 4 },
             { x1: 2, y1: 3.5, x2: 2.5, y2: 4, type: 'M', step: 4 },
-            { x1: 1.5, y1: 4, x2: 2.5, y2: 5, type: 'V', step: 4, label: '4', lx: 2.0, ly: 4.5 },
-            { x1: 2.5, y1: 4, x2: 1.5, y2: 5, type: 'V', step: 4 },
+            { x1: 1.5, y1: 4, x2: 2, y2: 4.5, type: 'V', step: 4, label: '4', lx: 2.0, ly: 4.35 },
+            { x1: 2, y1: 4.5, x2: 2.5, y2: 4, type: 'M', step: 4 },
+            { x1: 1.5, y1: 5, x2: 2, y2: 4.5, type: 'V', step: 4 },
+            { x1: 2, y1: 4.5, x2: 2.5, y2: 5, type: 'V', step: 4 },
           ],
           steps: [
             { code: '6-0', name: '展開預備', desc: '終極關卡！要把左 3 灰點往上縮、右 3 灰點往左靠，並吞掉紅點。', cue: '「最後的 6 點最燒腦，我們先分區預壓出骨架，再用空中慢動作看階梯怎麼收合！」', cam: 'iso', targetP: 0, pause: false },
@@ -817,79 +836,75 @@
         const row5 = (fn) => (u, v) => fn(u, 8 - v);
 
         const polys = [
-          // Main [0,4]x[0,4] — strictly monotonic adjacent zLayer (|Δz| <= 1 across every crease!)
-          { pts: [[0,0],[0,3],[1,3],[2.5,1.5],[2.5,0]], mapFn: T0, zLayer: 3, preGroup: 0 },
-          { pts: [[2.5,0],[2.5,1.5],[3,1],[3,0]], mapFn: T1, zLayer: 4, preGroup: 2 },
-          { pts: [[3,0],[3,1],[4,1],[4,0]], mapFn: T2, zLayer: 5, preGroup: 2 },
-          { pts: [[2.5,1.5],[3.5,1.5],[3,1]], mapFn: T3, zLayer: 3.5, preGroup: 2 },
-          { pts: [[3,1],[3.5,1.5],[4,1.5],[4,1]], mapFn: T4, zLayer: 4, preGroup: 2 },
-          { pts: [[1,3],[1.5,3.5],[3.5,1.5],[2.5,1.5]], mapFn: T5, zLayer: 2, preGroup: 4 },
-          { pts: [[1.5,3.5],[1.5,4],[4,4],[4,1.5],[3.5,1.5]], mapFn: T6, zLayer: 1, preGroup: 4 },
-          { pts: [[0,3],[0,3.5],[1,3.5],[1,3]], mapFn: T7a, zLayer: 2, preGroup: 3 },
-          { pts: [[1,3],[1,3.5],[1.5,3.5]], mapFn: T7b, zLayer: 1.5, preGroup: 3 },
-          { pts: [[0,3.5],[0,4],[1,4],[1,3.5]], mapFn: T7c, zLayer: 1, preGroup: 3 },
-          { pts: [[1,3.5],[1,4],[1.5,4],[1.5,3.5]], mapFn: T7d, zLayer: 0.5, preGroup: 3 },
-          // Row 5 (v in [4,5], folds behind v=4 in Step 5-1, strictly behind Row 4!)
-          { pts: [[0,4],[0,5],[1,5],[1,4]], mapFn: row5(T7c), zLayer: 0, preGroup: 1, step1Back: true },
-          { pts: [[1,4],[1,5],[1.5,5],[1.5,4]], mapFn: row5(T7d), zLayer: -0.5, preGroup: 1, step1Back: true },
-          { pts: [[1.5,4],[1.5,5],[4,5],[4,4]], mapFn: row5(T6), zLayer: 0, preGroup: 1, step1Back: true },
+          // Main [0,4]x[0,4] — strictly nested non-crossing zLayers matching physical front/back colors 100%
+          { pts: [[0,0],[0,3],[1,3],[2.5,1.5],[2.5,0]], mapFn: T0, zLayer: 3.0, preGroup: 0 },
+          { pts: [[2.5,0],[2.5,1.5],[3,1],[3,0]], mapFn: T1, zLayer: 3.5, preGroup: 2 },
+          { pts: [[3,0],[3,1],[4,1],[4,0]], mapFn: T2, zLayer: 5.0, preGroup: 2 },
+          { pts: [[2.5,1.5],[3.5,1.5],[3,1]], mapFn: T3, zLayer: 4.0, preGroup: 2 },
+          { pts: [[3,1],[3.5,1.5],[4,1.5],[4,1]], mapFn: T4, zLayer: 4.5, preGroup: 2 },
+          { pts: [[1,3],[1.5,3.5],[3.5,1.5],[2.5,1.5]], mapFn: T5, zLayer: 2.5, preGroup: 4 },
+          { pts: [[1.5,3.5],[1.5,4],[4,4],[4,1.5],[3.5,1.5]], mapFn: T6, zLayer: 1.0, preGroup: 4 },
+          { pts: [[0,3],[0,3.5],[1,3.5],[1,3]], mapFn: T7a, zLayer: 2.0, preGroup: 3 },
+          { pts: [[1,3],[1,3.5],[1.5,3.5]], mapFn: T7b, zLayer: 2.25, preGroup: 3 },
+          { pts: [[0,3.5],[0,4],[1,4],[1,3.5]], mapFn: T7c, zLayer: 1.5, preGroup: 3 },
+          { pts: [[1,3.5],[1,4],[1.5,4],[1.5,3.5]], mapFn: T7d, zLayer: 1.25, preGroup: 3 },
+          // Row 5 (v in [4,5], folds behind v=4 in Step 5-1, strictly nested behind Row 4; row5_T7d tucked inside!)
+          { pts: [[0,4],[0,5],[1,5],[1,4]], mapFn: row5(T7c), zLayer: -0.5, preGroup: 1, step1Back: true },
+          { pts: [[1,4],[1,5],[1.5,5],[1.5,4]], mapFn: row5(T7d), zLayer: -0.25, preGroup: 1, step1Back: true },
+          { pts: [[1.5,4],[1.5,5],[4,5],[4,4]], mapFn: row5(T6), zLayer: 0.0, preGroup: 1, step1Back: true },
         ];
         return buildPolygonsMeshData(polys);
       }
 
-      // Exact piecewise-isometric 0-discontinuity 20-polygon mesh for LEVEL 6
+      // Exact physical 17-polygon 0-discontinuity Maekawa-verified mesh for LEVEL 6
       function buildLevel6MeshData() {
-        const T_TL   = (u, v) => [u, v];             // Top-left (G1)
-        const T_V1   = (u, v) => [2 - u, v];         // Upper vertical strip u in [1,1.5]
-        const T_UR   = (u, v) => [u - 1, v];         // Upper-right (G2, G4)
-        const T_H1   = (u, v) => [u, 3 - v];         // Upper-left horiz strip v in [1.5,2]
-        const T_C1   = (u, v) => [2 - u, 3 - v];     // Upper-left corner pleat
-        const T_D1   = (u, v) => [v - 1, u];         // Central 45° diagonal strip (swallows G3 & RED!)
-        const T_ML   = (u, v) => [u, v - 1];         // Mid-left (G5 -> (0.5, 1.5))
-        const T_TRI7 = (u, v) => [4 - u, 5 - v];     // Central junction triangle
-        const T_HR   = (u, v) => [u - 1, 5 - v];     // Right horiz strip v in [2.5,3]
-        const T_LR   = (u, v) => [u - 1, v - 1];     // Lower-right (G6 -> (2.5, 2.5), blank covers RED!)
-        const T_VM   = (u, v) => [4 - u, v - 1];     // Mid-lower vertical strip u in [2,2.5]
-        const T_H2   = (u, v) => [u, 6 - v];         // Lower-left horiz strip v in [3.5,4]
-        const T_DT   = (u, v) => [5.5 - v, u + 0.5]; // Bottom-center upper 45° diamond
-        const T_BL   = (u, v) => [u, v - 2];         // Bottom-left (G7 -> (0.5, 2.5))
-        const T_B1   = (u, v) => [u - 1, 7 - v];     // Bottom-right folded behind v=4
-        const T_XT   = (u, v) => [v - 2.5, u + 0.5]; // Bottom X-lock top tri
-        const T_XR   = (u, v) => [4 - u, 7 - v];     // Bottom X-lock right tri
-        const T_XB   = (u, v) => [6.5 - v, 4.5 - u]; // Bottom X-lock bottom tri
+        const T_TL       = (u, v) => [u, v];             // Top-left (G1)
+        const T_V1       = (u, v) => [2 - u, v];         // Upper vertical strip u in [1,1.5]
+        const T_UR       = (u, v) => [u - 1, v];         // Upper-right (G2, G4)
+        const T_H1       = (u, v) => [u, 3 - v];         // Upper-left horiz strip v in [1.5,2]
+        const T_C1       = (u, v) => [2 - u, 3 - v];     // Upper-left corner pleat
+        const T_D1       = (u, v) => [v - 1, u];         // Central 45° diagonal strip (swallows G3 & RED!)
+        const T_ML       = (u, v) => [u, v - 1];         // Mid-left (G5 -> (0.5, 1.5))
+        const T_TRI7     = (u, v) => [4 - u, 5 - v];     // Central junction triangle
+        const T_HR       = (u, v) => [u - 1, 5 - v];     // Right horiz strip v in [2.5,3]
+        const T_LR       = (u, v) => [u - 1, v - 1];     // Lower-right (G6 -> (2.5, 2.5), blank covers RED!)
+        const T_VM       = (u, v) => [4 - u, v - 1];     // Mid-lower vertical strip u in [2,2.5]
+        const T_H2       = (u, v) => [u, 6 - v];         // Lower-left horiz strip v in [3.5,4]
+        const T_DT_FULL  = (u, v) => [5.5 - v, u + 0.5]; // Full flat diamond [(2,3.5),(1.5,4),(2,4.5),(2.5,4)] (no crease at v=4!)
+        const T_BL       = (u, v) => [u, v - 2];         // Bottom-left rectangle (G7 -> (0.5, 2.5), clean edge at u=1.5)
+        const T_BL_UNDER = (u, v) => [3 - u, v - 2];     // Triangle folded directly behind BL at u=1.5
+        const T_XB_REAL  = (u, v) => [v - 3.5, 4.5 - u]; // Bottom center tucked triangle
+        const T_B1_FULL  = (u, v) => [u - 1, 7 - v];     // Bottom-right pentagon with 45° roof folded behind v=4
 
         const polys = [
-          // Top band
-          { pts: [[0,0],[0,1.5],[1,1.5],[1,0]], mapFn: T_TL, zLayer: 3, preGroup: 0 },
-          { pts: [[1,0],[1,1.5],[1.5,1.5],[1.5,0]], mapFn: T_V1, zLayer: 1, preGroup: 1 },
-          { pts: [[1.5,0],[1.5,1.5],[2.5,2.5],[4,2.5],[4,0]], mapFn: T_UR, zLayer: 2, preGroup: 1 },
+          // Top band — clean Z-pleat TL(3) > V1(2) > UR(1)
+          { pts: [[0,0],[0,1.5],[1,1.5],[1,0]], mapFn: T_TL, zLayer: 3.0, preGroup: 0 },
+          { pts: [[1,0],[1,1.5],[1.5,1.5],[1.5,0]], mapFn: T_V1, zLayer: 2.0, preGroup: 1 },
+          { pts: [[1.5,0],[1.5,1.5],[2.5,2.5],[4,2.5],[4,0]], mapFn: T_UR, zLayer: 1.0, preGroup: 1 },
 
-          // Upper-left horizontal pleat & diagonal
-          { pts: [[0,1.5],[0,2],[1,2],[1,1.5]], mapFn: T_H1, zLayer: 4, preGroup: 2 },
-          { pts: [[1,1.5],[1,2],[1.5,1.5]], mapFn: T_C1, zLayer: 2, preGroup: 2 },
-          { pts: [[1,2],[2,3],[2.5,2.5],[1.5,1.5]], mapFn: T_D1, zLayer: 1, preGroup: 4 },
+          // Upper-left horizontal pleat & central diagonal D1 tucked cleanly between UR(1) and ML(5)
+          { pts: [[0,1.5],[0,2],[1,2],[1,1.5]], mapFn: T_H1, zLayer: 4.0, preGroup: 2 },
+          { pts: [[1,1.5],[1,2],[1.5,1.5]], mapFn: T_C1, zLayer: 4.5, preGroup: 2 },
+          { pts: [[1,2],[2,3],[2.5,2.5],[1.5,1.5]], mapFn: T_D1, zLayer: 4.75, preGroup: 4 },
 
           // Mid-left (G5 -> ON TOP of G3!)
-          { pts: [[0,2],[0,3.5],[1.5,3.5],[2,3.5],[2,3],[1,2]], mapFn: T_ML, zLayer: 5, preGroup: 2 },
+          { pts: [[0,2],[0,3.5],[2,3.5],[2,3],[1,2]], mapFn: T_ML, zLayer: 5.0, preGroup: 2 },
 
           // Right horizontal pleat & Lower-right (G6 + blank covering RED!)
-          { pts: [[2,3],[2.5,3],[2.5,2.5]], mapFn: T_TRI7, zLayer: 3, preGroup: 3 },
-          { pts: [[2.5,2.5],[2.5,3],[4,3],[4,2.5]], mapFn: T_HR, zLayer: 3, preGroup: 3 },
-          { pts: [[2.5,3],[2.5,4],[4,4],[4,3]], mapFn: T_LR, zLayer: 4, preGroup: 3 },
-          { pts: [[2,3],[2,3.5],[2.5,4],[2.5,3]], mapFn: T_VM, zLayer: 2, preGroup: 4 },
+          { pts: [[2,3],[2.5,3],[2.5,2.5]], mapFn: T_TRI7, zLayer: 4.6, preGroup: 3 },
+          { pts: [[2.5,2.5],[2.5,3],[4,3],[4,2.5]], mapFn: T_HR, zLayer: 2.5, preGroup: 3 },
+          { pts: [[2.5,3],[2.5,4],[4,4],[4,3]], mapFn: T_LR, zLayer: 4.0, preGroup: 3 },
+          { pts: [[2,3],[2,3.5],[2.5,4],[2.5,3]], mapFn: T_VM, zLayer: 4.5, preGroup: 4 },
 
-          // Lower-left horizontal pleat & upper diamond
-          { pts: [[0,3.5],[0,4],[1.5,4],[1.5,3.5]], mapFn: T_H2, zLayer: 6, preGroup: 2 },
-          { pts: [[1.5,3.5],[1.5,4],[2,3.5]], mapFn: T_H2, zLayer: 4, preGroup: 4 },
-          { pts: [[2,3.5],[1.5,4],[2.5,4]], mapFn: T_DT, zLayer: 3, preGroup: 4 },
+          // Lower-left horizontal pleat & unbroken flat diamond DT_FULL (shows front side right next to u=1.5!)
+          { pts: [[0,3.5],[0,4],[1.5,4],[2,3.5]], mapFn: T_H2, zLayer: 6.0, preGroup: 2 },
+          { pts: [[2,3.5],[1.5,4],[2,4.5],[2.5,4]], mapFn: T_DT_FULL, zLayer: 6.25, preGroup: 4 },
 
-          // Bottom-left (G7) & exact continuous bottom X-lock & bottom-right tucked behind
-          { pts: [[0,4],[0,5],[1.5,5],[1.5,4]], mapFn: T_BL, zLayer: 7, preGroup: 2 },
-          { pts: [[1.5,4],[1.5,5],[2,4.5]], mapFn: T_BL, zLayer: 5, preGroup: 4 },
-          { pts: [[1.5,4],[2,4.5],[2.5,4]], mapFn: T_XT, zLayer: 2, preGroup: 4 },
-          { pts: [[2.5,4],[2,4.5],[2.5,5]], mapFn: T_XR, zLayer: 1, preGroup: 4 },
-          { pts: [[1.5,5],[2.5,5],[2,4.5]], mapFn: T_XB, zLayer: 0, preGroup: 4 },
-          { pts: [[2.5,4],[2.5,5],[4,5],[4,4]], mapFn: T_B1, zLayer: -1, preGroup: 3 },
+          // Bottom-left rectangle BL (ends cleanly at u=1.5), tucked triangles, and pointed-roof B1_FULL on back
+          { pts: [[0,4],[0,5],[1.5,5],[1.5,4]], mapFn: T_BL, zLayer: 7.0, preGroup: 2 },
+          { pts: [[1.5,4],[1.5,5],[2,4.5]], mapFn: T_BL_UNDER, zLayer: 6.5, preGroup: 4 },
+          { pts: [[1.5,5],[2.5,5],[2,4.5]], mapFn: T_XB_REAL, zLayer: -1.5, preGroup: 4 },
+          { pts: [[2.5,4],[2,4.5],[2.5,5],[4,5],[4,4]], mapFn: T_B1_FULL, zLayer: -1.0, preGroup: 3 },
         ];
         return buildPolygonsMeshData(polys);
       }
@@ -989,7 +1004,7 @@
         speed: 0.5,         // 0.3, 0.5, 1.0
         xray: false,
         showGhost: false,
-        autoCam: true,
+        autoCam: false,
         layerGap: 1.5,
         cueCollapsed: false,
       };
@@ -1642,12 +1657,7 @@
         if (state.autoCam) {
           setCameraPreset(st0.cam, false);
         }
-        // Gently turn on X-ray for Level 4 initial back view if desired
-        if (st0.suggestXray && !state.xray) {
-          setXray(true);
-        } else if (!st0.suggestXray && state.xray && id <= 3) {
-          setXray(false);
-        }
+        // Keep X-ray strictly manual; never auto-toggle on level switch
       }
 
       function goToStep(idx) {
@@ -1662,9 +1672,7 @@
         if (state.autoCam && st.cam) {
           setCameraPreset(st.cam, false);
         }
-        if (st.suggestXray && !state.xray) {
-          setXray(true);
-        }
+        // Keep X-ray strictly manual; never auto-enable on step change
       }
 
       function updatePlayBtn() {
@@ -1908,7 +1916,7 @@
         printModalEl.classList.remove('flex');
       }
 
-      document.getElementById('btn-print-modal').addEventListener('click', openPrintModal);
+      document.getElementById('btn-print-modal').addEventListener('click', () => { closeMobileDrawers(); openPrintModal(); });
       document.getElementById('btn-close-print-modal').addEventListener('click', closePrintModal);
       printModalEl.addEventListener('click', (e) => { if (e.target === printModalEl) closePrintModal(); });
 
@@ -1956,7 +1964,7 @@
       // =========================================================================
       // 9. EVENT LISTENERS (Pointer Orbit, Buttons, Slider, Keyboard)
       // =========================================================================
-      document.getElementById('btn-crease-modal').addEventListener('click', openCreaseModal);
+      document.getElementById('btn-crease-modal').addEventListener('click', () => { closeMobileDrawers(); openCreaseModal(); });
       document.getElementById('btn-close-modal').addEventListener('click', closeCreaseModal);
       modalEl.addEventListener('click', (e) => { if (e.target === modalEl) closeCreaseModal(); });
 
@@ -1971,14 +1979,67 @@
         btnAutocamEl.classList.toggle('active', state.autoCam);
       });
 
+      const cuePanelEl = document.getElementById('cue-panel');
+      const toolsDrawerEl = document.getElementById('tools-drawer');
+      const camDockEl = document.getElementById('cam-dock');
+      const btnMobileCueEl = document.getElementById('btn-mobile-cue');
+      const btnMobileToolsEl = document.getElementById('btn-mobile-tools');
+      const btnMobileCamEl = document.getElementById('btn-mobile-cam');
+
+      function closeMobileDrawers() {
+        if (window.innerWidth < 768) {
+          cuePanelEl.classList.add('hidden');
+          toolsDrawerEl.classList.add('hidden');
+          toolsDrawerEl.classList.remove('flex');
+          camDockEl.classList.add('hidden');
+          camDockEl.classList.remove('flex');
+        }
+      }
+
+      btnMobileCueEl.addEventListener('click', () => {
+        const willShow = cuePanelEl.classList.contains('hidden');
+        closeMobileDrawers();
+        if (willShow) cuePanelEl.classList.remove('hidden');
+      });
+
+      btnMobileToolsEl.addEventListener('click', () => {
+        const willShow = toolsDrawerEl.classList.contains('hidden');
+        closeMobileDrawers();
+        if (willShow) {
+          toolsDrawerEl.classList.remove('hidden');
+          toolsDrawerEl.classList.add('flex');
+        }
+      });
+
+      btnMobileCamEl.addEventListener('click', () => {
+        const willShow = camDockEl.classList.contains('hidden');
+        closeMobileDrawers();
+        if (willShow) {
+          camDockEl.classList.remove('hidden');
+          camDockEl.classList.add('flex');
+        }
+      });
+
+      // Tapping the 3D canvas on mobile auto-closes open floating drawers so the view stays clear
+      container.addEventListener('pointerdown', () => {
+        if (window.innerWidth < 768) closeMobileDrawers();
+      });
+
       document.getElementById('btn-toggle-cue').addEventListener('click', () => {
+        if (window.innerWidth < 768) {
+          cuePanelEl.classList.add('hidden');
+          return;
+        }
         state.cueCollapsed = !state.cueCollapsed;
         document.getElementById('cue-body').classList.toggle('hidden', state.cueCollapsed);
         document.getElementById('icon-cue-chevron').style.transform = state.cueCollapsed ? 'rotate(180deg)' : '';
       });
 
       document.querySelectorAll('.cam-btn').forEach(btn => {
-        btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam, false));
+        btn.addEventListener('click', () => {
+          setCameraPreset(btn.dataset.cam, false);
+          if (window.innerWidth < 768) closeMobileDrawers();
+        });
       });
 
       layerGapSliderEl.addEventListener('input', (e) => {
@@ -2167,11 +2228,14 @@
 
         // Update Three.js camera position from spherical coordinates
         const sinP = Math.sin(camState.phi);
-        const baseY = -0.35 + paperGroup.position.y * 0.5;
+        const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        const portraitScale = aspect < 0.85 ? Math.min(1.65, 0.96 / aspect) : 1.0;
+        const effDist = camState.dist * portraitScale;
+        const baseY = (aspect < 0.85 ? -0.15 : -0.35) + paperGroup.position.y * 0.5;
         camera.position.set(
-          camState.dist * sinP * Math.sin(camState.theta),
-          camState.dist * Math.cos(camState.phi) + baseY,
-          camState.dist * sinP * Math.cos(camState.theta)
+          effDist * sinP * Math.sin(camState.theta),
+          effDist * Math.cos(camState.phi) + baseY,
+          effDist * sinP * Math.cos(camState.theta)
         );
         camera.lookAt(0, baseY, 0);
 
@@ -2181,7 +2245,7 @@
       // Initialize on Level 4 so the user immediately sees the new storyboard features, or Level 1?
       // Let's initialize on Level 4? Actually Level 1 is great, OR let's start on Level 4 since the prompt specifically asked for 4, 5, 6 storyboard! Wait: Level 1..6 are all right there, starting on Level 5 or Level 4 shows off the new features immediately—let's start on Level 4!
       selectLevel(4);
-      setCameraPreset(LEVELS[4].steps[0].cam, true);
+      setCameraPreset('iso', true);
       animate(performance.now());
     })();
   </script>
